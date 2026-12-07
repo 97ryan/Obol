@@ -62,6 +62,7 @@ import app.obol.domain.model.CategoryType
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.RecurrenceUnit
 import app.obol.ui.icons.CategoryIcons
 import app.obol.ui.theme.LocalObolColors
@@ -82,12 +83,16 @@ fun PeriodicExpenseSheet(
     categories: List<Category>,
     onSave: (PeriodicExpense) -> Unit,
     onDelete: ((PeriodicExpense) -> Unit)? = null,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    defaultKind: PeriodicKind = PeriodicKind.PERIODIC
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = initialExpense != null
     val obolColors = LocalObolColors.current
 
+    var kind by remember(initialExpense, defaultKind) {
+        mutableStateOf(initialExpense?.kind ?: defaultKind)
+    }
     var name by remember(initialExpense) { mutableStateOf(initialExpense?.name ?: "") }
     var costInput by remember(initialExpense) {
         mutableStateOf(
@@ -96,11 +101,11 @@ fun PeriodicExpenseSheet(
             } ?: ""
         )
     }
-    var intervalInput by remember(initialExpense) {
+    var intervalInput by remember(initialExpense, defaultKind) {
         mutableStateOf(
             initialExpense?.intervalValue?.let {
                 CurrencyFormatter.formatCompactNumber(it, 2)
-            } ?: ""
+            } ?: if (defaultKind == PeriodicKind.SUBSCRIPTION) "1" else ""
         )
     }
     var intervalUnit by remember(initialExpense) {
@@ -177,8 +182,14 @@ fun PeriodicExpenseSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val titleText = when {
+                    isEditing && kind == PeriodicKind.SUBSCRIPTION -> "Edit Subscription"
+                    isEditing -> "Edit Periodic Expense"
+                    kind == PeriodicKind.SUBSCRIPTION -> "New Subscription"
+                    else -> "New Periodic Expense"
+                }
                 Text(
-                    text = if (isEditing) "Edit Periodic Expense" else "New Periodic Expense",
+                    text = titleText,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -186,9 +197,31 @@ fun PeriodicExpenseSheet(
                     IconButton(onClick = { onDelete(initialExpense) }) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete periodic expense",
+                            contentDescription = "Delete recurring item",
                             tint = MaterialTheme.colorScheme.error
                         )
+                    }
+                }
+            }
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val kinds = listOf(
+                    PeriodicKind.PERIODIC to "Periodic Expense",
+                    PeriodicKind.SUBSCRIPTION to "Subscription"
+                )
+                kinds.forEachIndexed { index, (itemKind, label) ->
+                    SegmentedButton(
+                        selected = kind == itemKind,
+                        onClick = {
+                            kind = itemKind
+                            if (!isEditing && itemKind == PeriodicKind.SUBSCRIPTION && intervalInput.isBlank()) {
+                                intervalInput = "1"
+                                intervalUnit = RecurrenceUnit.MONTHS
+                            }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = kinds.size)
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -199,8 +232,16 @@ fun PeriodicExpenseSheet(
                     name = it
                     nameError = null
                 },
-                label = { Text("Item name") },
-                placeholder = { Text("e.g., Supplements, Car service") },
+                label = { Text(if (kind == PeriodicKind.SUBSCRIPTION) "Service name" else "Item name") },
+                placeholder = {
+                    Text(
+                        if (kind == PeriodicKind.SUBSCRIPTION) {
+                            "e.g., Spotify, Gym, Cloud Storage"
+                        } else {
+                            "e.g., Supplements, Car service"
+                        }
+                    )
+                },
                 isError = nameError != null,
                 supportingText = nameError?.let { err -> { Text(err) } },
                 singleLine = true,
@@ -210,6 +251,43 @@ fun PeriodicExpenseSheet(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            AnimatedVisibility(
+                visible = kind == PeriodicKind.SUBSCRIPTION,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Billing cycle",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val presets = listOf(
+                            Triple("Monthly", "1", RecurrenceUnit.MONTHS),
+                            Triple("Yearly", "1", RecurrenceUnit.YEARS),
+                            Triple("Quarterly", "3", RecurrenceUnit.MONTHS),
+                            Triple("Weekly", "1", RecurrenceUnit.WEEKS)
+                        )
+                        presets.forEach { (presetLabel, valueStr, unit) ->
+                            val selected = intervalInput == valueStr && intervalUnit == unit
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    intervalInput = valueStr
+                                    intervalUnit = unit
+                                    intervalError = null
+                                },
+                                label = { Text(presetLabel) }
+                            )
+                        }
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -221,7 +299,7 @@ fun PeriodicExpenseSheet(
                         costInput = it
                         costError = null
                     },
-                    label = { Text("Total cost") },
+                    label = { Text(if (kind == PeriodicKind.SUBSCRIPTION) "Price" else "Total cost") },
                     prefix = { Text(currency.symbol) },
                     isError = costError != null,
                     supportingText = costError?.let { err -> { Text(err) } },
@@ -241,7 +319,7 @@ fun PeriodicExpenseSheet(
                         intervalError = null
                     },
                     label = { Text("Every") },
-                    placeholder = { Text("3.5") },
+                    placeholder = { Text(if (kind == PeriodicKind.SUBSCRIPTION) "1" else "3.5") },
                     isError = intervalError != null,
                     supportingText = intervalError?.let { err -> { Text(err) } },
                     singleLine = true,
@@ -477,6 +555,7 @@ fun PeriodicExpenseSheet(
                         startDate = startDate,
                         note = note.trim(),
                         isActive = isActive,
+                        kind = kind,
                         createdAtEpochMillis = initialExpense?.createdAtEpochMillis ?: System.currentTimeMillis()
                     )
                     onSave(item)
@@ -485,7 +564,13 @@ fun PeriodicExpenseSheet(
                     .fillMaxWidth()
                     .height(50.dp)
             ) {
-                Text(if (isEditing) "Update Periodic Expense" else "Save Periodic Expense")
+                val saveLabel = when {
+                    isEditing && kind == PeriodicKind.SUBSCRIPTION -> "Update Subscription"
+                    isEditing -> "Update Periodic Expense"
+                    kind == PeriodicKind.SUBSCRIPTION -> "Save Subscription"
+                    else -> "Save Periodic Expense"
+                }
+                Text(saveLabel)
             }
         }
     }

@@ -31,6 +31,11 @@ enum class RecurrenceUnit(val labelPlural: String, val labelSingular: String, va
     YEARS("years", "year", "yr")
 }
 
+enum class PeriodicKind {
+    PERIODIC,
+    SUBSCRIPTION
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("System Default"),
     LIGHT("Light"),
@@ -91,6 +96,7 @@ data class PeriodicExpense(
     val startDate: LocalDate,
     val note: String = "",
     val isActive: Boolean = true,
+    val kind: PeriodicKind = PeriodicKind.PERIODIC,
     val createdAtEpochMillis: Long = System.currentTimeMillis()
 )
 
@@ -121,6 +127,11 @@ data class MonthlyBudgetSummary(
     val month: YearMonth,
     val budgetCap: BigDecimal,
     val oneOffExpenses: BigDecimal,
+    val oneOffExpenseCount: Int = 0,
+    val periodicOnlyExpenses: BigDecimal = BigDecimal.ZERO,
+    val subscriptionExpenses: BigDecimal = BigDecimal.ZERO,
+    val activePeriodicCount: Int = 0,
+    val activeSubscriptionCount: Int = 0,
     val amortizedExpenses: BigDecimal,
     val totalSpent: BigDecimal,
     val totalIncome: BigDecimal,

@@ -21,7 +21,8 @@ class AppContainer(context: Context) {
             appContext,
             ObolDatabase::class.java,
             "obol_budget.db"
-        ).build()
+        ).addMigrations(ObolDatabase.MIGRATION_1_2)
+            .build()
     }
 
     val repository: ObolRepository by lazy {

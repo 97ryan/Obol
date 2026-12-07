@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-12-07",
+    "title": "Subscriptions Tab, Smoother Transitions & Clearer Cashflow",
+    "highlights": [
+      "Added a dedicated Subscriptions tab inside Recurring alongside Periodic amortized purchases, with monthly/yearly/quarterly/weekly billing presets.",
+      "Reorganized the Monthly Breakdown card to clearly separate One-Time Expenses from Recurring Costs (Subscriptions and Periodic Amortized).",
+      "Added smooth animated color transitions across Light, Dark, System, AMOLED Pure Black, and Accent Palette changes.",
+      "Added spring-driven bottom navigation bar animations, tactile haptic feedback, and directional screen transitions.",
+      "Prevented navigating into future months or selecting future dates in the transaction ledger."
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-07",
     "title": "Initial Release — Calm, Private Budgeting",

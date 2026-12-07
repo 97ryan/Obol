@@ -4,6 +4,7 @@ import app.obol.domain.model.Category
 import app.obol.domain.model.CategoryType
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.RecurrenceUnit
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
@@ -60,7 +61,21 @@ class DataPortabilityCodecTest {
             startDate = LocalDate.of(2026, 5, 1),
             note = "Refill cycle",
             isActive = true,
+            kind = PeriodicKind.PERIODIC,
             createdAtEpochMillis = 1700000000002L
+        ),
+        PeriodicExpense(
+            id = 21L,
+            name = "Cloud Storage",
+            totalCost = BigDecimal("2.99"),
+            intervalValue = BigDecimal("1"),
+            intervalUnit = RecurrenceUnit.MONTHS,
+            categoryId = 2L,
+            startDate = LocalDate.of(2026, 5, 1),
+            note = "Monthly plan",
+            isActive = true,
+            kind = PeriodicKind.SUBSCRIPTION,
+            createdAtEpochMillis = 1700000000003L
         )
     )
 
@@ -80,7 +95,7 @@ class DataPortabilityCodecTest {
         assertEquals("CAD", decoded.preferences?.currencyCode)
         assertEquals(2, decoded.categories.size)
         assertEquals(2, decoded.transactions.size)
-        assertEquals(1, decoded.periodicExpenses.size)
+        assertEquals(2, decoded.periodicExpenses.size)
 
         assertEquals(BigDecimal("42.75"), decoded.transactions[0].amount)
         assertEquals("Coffee, pastries & \"snacks\"", decoded.transactions[0].note)
@@ -89,6 +104,8 @@ class DataPortabilityCodecTest {
 
         assertEquals(BigDecimal("3.5"), decoded.periodicExpenses[0].intervalValue)
         assertEquals(RecurrenceUnit.MONTHS, decoded.periodicExpenses[0].intervalUnit)
+        assertEquals(PeriodicKind.PERIODIC, decoded.periodicExpenses[0].kind)
+        assertEquals(PeriodicKind.SUBSCRIPTION, decoded.periodicExpenses[1].kind)
     }
 
     @Test
@@ -102,7 +119,7 @@ class DataPortabilityCodecTest {
 
         assertEquals(0, decoded.skippedRows)
         assertEquals(2, decoded.transactions.size)
-        assertEquals(1, decoded.periodicExpenses.size)
+        assertEquals(2, decoded.periodicExpenses.size)
 
         val firstTx = decoded.transactions[0]
         assertEquals(BigDecimal("42.75"), firstTx.amount)
@@ -119,5 +136,23 @@ class DataPortabilityCodecTest {
         assertEquals(BigDecimal("3.5"), periodic.intervalValue)
         assertEquals(RecurrenceUnit.MONTHS, periodic.intervalUnit)
         assertEquals("Refill cycle", periodic.note)
+        assertEquals(PeriodicKind.PERIODIC, periodic.kind)
+
+        val subscription = decoded.periodicExpenses[1]
+        assertEquals("Cloud Storage", subscription.name)
+        assertEquals(PeriodicKind.SUBSCRIPTION, subscription.kind)
+    }
+
+    @Test
+    fun `legacy v1_0_0 CSV without kind column defaults safely to PERIODIC`() {
+        val legacyCsv = """
+            record_type,date,type,name_or_note,amount,category,interval_value,interval_unit,is_active,note
+            PERIODIC,2026-05-01,EXPENSE,Supplements,50.00,Health,3.5,MONTHS,true,Refill
+        """.trimIndent()
+
+        val decoded = DataPortabilityCodec.decodeCsv(legacyCsv)
+        assertEquals(0, decoded.skippedRows)
+        assertEquals(1, decoded.periodicExpenses.size)
+        assertEquals(PeriodicKind.PERIODIC, decoded.periodicExpenses[0].kind)
     }
 }

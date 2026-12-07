@@ -80,7 +80,10 @@ class OverviewViewModel(
     }
 
     fun nextMonth() {
-        selectedMonth.update { it.plusMonths(1) }
+        val currentMonth = YearMonth.now()
+        selectedMonth.update { month ->
+            if (month < currentMonth) month.plusMonths(1) else currentMonth
+        }
     }
 
     fun resetToCurrentMonth() {

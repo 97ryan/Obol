@@ -58,6 +58,7 @@ fun PeriodicExpenseEntity.toDomain(): PeriodicExpense = PeriodicExpense(
     startDate = LocalDate.ofEpochDay(startDateEpochDay),
     note = note,
     isActive = isActive,
+    kind = kind,
     createdAtEpochMillis = createdAtEpochMillis
 )
 
@@ -71,5 +72,6 @@ fun PeriodicExpense.toEntity(): PeriodicExpenseEntity = PeriodicExpenseEntity(
     startDateEpochDay = startDate.toEpochDay(),
     note = note,
     isActive = isActive,
+    kind = kind,
     createdAtEpochMillis = createdAtEpochMillis
 )

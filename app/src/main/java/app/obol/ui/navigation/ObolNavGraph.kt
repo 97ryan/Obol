@@ -1,7 +1,14 @@
 package app.obol.ui.navigation
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -19,9 +26,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -62,9 +74,13 @@ private data class TopLevelTab(
 private val topLevelTabs = listOf(
     TopLevelTab(ObolRoutes.OVERVIEW, "Overview", Icons.Rounded.DonutLarge),
     TopLevelTab(ObolRoutes.LEDGER, "Ledger", Icons.AutoMirrored.Rounded.ReceiptLong),
-    TopLevelTab(ObolRoutes.PERIODIC, "Periodic", Icons.Rounded.AutoMode),
+    TopLevelTab(ObolRoutes.PERIODIC, "Recurring", Icons.Rounded.AutoMode),
     TopLevelTab(ObolRoutes.SETTINGS, "Settings", Icons.Rounded.Settings)
 )
+
+private val tabIndexMap: Map<String, Int> = topLevelTabs
+    .mapIndexed { index, tab -> tab.route to index }
+    .toMap()
 
 @Composable
 fun ObolApp(
@@ -74,6 +90,8 @@ fun ObolApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val haptics = LocalHapticFeedback.current
+    val tapCounts = remember { mutableStateMapOf<String, Int>() }
 
     val startDestination = remember {
         if (preferences.hasCompletedOnboarding) {
@@ -83,9 +101,11 @@ fun ObolApp(
         }
     }
 
-    val showBottomBar = currentRoute in topLevelTabs.map { it.route }
+    val showBottomBar = currentRoute in tabIndexMap
 
     val navigateToTab: (String) -> Unit = { route ->
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        tapCounts[route] = (tapCounts[route] ?: 0) + 1
         navController.navigate(route) {
             popUpTo(ObolRoutes.OVERVIEW) {
                 saveState = true
@@ -101,10 +121,19 @@ fun ObolApp(
             if (showBottomBar) {
                 NavigationBar {
                     topLevelTabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
                         NavigationBarItem(
-                            selected = currentRoute == tab.route,
+                            selected = selected,
                             onClick = { navigateToTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            icon = {
+                                AnimatedNavTabIcon(
+                                    route = tab.route,
+                                    icon = tab.icon,
+                                    label = tab.label,
+                                    selected = selected,
+                                    tapCount = tapCounts[tab.route] ?: 0
+                                )
+                            },
                             label = { Text(tab.label) }
                         )
                     }
@@ -122,8 +151,40 @@ fun ObolApp(
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
-                enterTransition = { fadeIn() },
-                exitTransition = { fadeOut() }
+                enterTransition = {
+                    val fromIdx = tabIndexMap[initialState.destination.route]
+                    val toIdx = tabIndexMap[targetState.destination.route]
+                    when {
+                        fromIdx != null && toIdx != null && fromIdx != toIdx -> {
+                            val dir = if (toIdx > fromIdx) 1 else -1
+                            slideInHorizontally(tween(240)) { it / 10 * dir } + fadeIn(tween(220))
+                        }
+                        toIdx == null -> {
+                            slideInHorizontally(tween(260)) { it / 6 } + fadeIn(tween(220))
+                        }
+                        else -> fadeIn(tween(220))
+                    }
+                },
+                exitTransition = {
+                    val fromIdx = tabIndexMap[initialState.destination.route]
+                    val toIdx = tabIndexMap[targetState.destination.route]
+                    when {
+                        fromIdx != null && toIdx != null && fromIdx != toIdx -> {
+                            val dir = if (toIdx > fromIdx) -1 else 1
+                            slideOutHorizontally(tween(200)) { it / 10 * dir } + fadeOut(tween(180))
+                        }
+                        toIdx == null -> {
+                            slideOutHorizontally(tween(220)) { -it / 12 } + fadeOut(tween(180))
+                        }
+                        else -> fadeOut(tween(180))
+                    }
+                },
+                popEnterTransition = {
+                    slideInHorizontally(tween(240)) { -it / 10 } + fadeIn(tween(220))
+                },
+                popExitTransition = {
+                    slideOutHorizontally(tween(240)) { it / 6 } + fadeOut(tween(180))
+                }
             ) {
                 composable(ObolRoutes.ONBOARDING) {
                     OnboardingScreen(
@@ -214,4 +275,57 @@ fun ObolApp(
             }
         }
     }
+}
+
+@Composable
+private fun AnimatedNavTabIcon(
+    route: String,
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    tapCount: Int
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.15f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "NavIconScale"
+    )
+
+    val targetRotation = when (route) {
+        ObolRoutes.OVERVIEW -> if (selected) 18f else 0f
+        ObolRoutes.PERIODIC -> tapCount * 180f
+        ObolRoutes.SETTINGS -> tapCount * 60f
+        else -> 0f
+    }
+    val rotation by animateFloatAsState(
+        targetValue = targetRotation,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "NavIconRotation"
+    )
+
+    val offsetY by animateDpAsState(
+        targetValue = if (route == ObolRoutes.LEDGER && selected) (-2.5).dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "NavIconOffsetY"
+    )
+
+    Icon(
+        imageVector = icon,
+        contentDescription = label,
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            rotationZ = rotation
+            translationY = offsetY.toPx()
+        }
+    )
 }

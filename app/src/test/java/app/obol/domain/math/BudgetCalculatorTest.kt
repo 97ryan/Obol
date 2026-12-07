@@ -4,6 +4,7 @@ import app.obol.domain.model.BudgetPaceStatus
 import app.obol.domain.model.Category
 import app.obol.domain.model.CategoryType
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.RecurrenceUnit
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
@@ -70,7 +71,19 @@ class BudgetCalculatorTest {
                 intervalUnit = RecurrenceUnit.MONTHS,
                 categoryId = 2L,
                 startDate = LocalDate.of(2026, 4, 1),
-                isActive = true
+                isActive = true,
+                kind = PeriodicKind.PERIODIC
+            ),
+            PeriodicExpense(
+                id = 11L,
+                name = "Music Streaming",
+                totalCost = BigDecimal("11.99"),
+                intervalValue = BigDecimal("1"),
+                intervalUnit = RecurrenceUnit.MONTHS,
+                categoryId = 2L,
+                startDate = LocalDate.of(2026, 4, 1),
+                isActive = true,
+                kind = PeriodicKind.SUBSCRIPTION
             )
         )
 
@@ -85,11 +98,16 @@ class BudgetCalculatorTest {
         )
 
         assertEquals(BigDecimal("250.00"), summary.oneOffExpenses)
-        assertEquals(BigDecimal("14.29"), summary.amortizedExpenses)
-        assertEquals(BigDecimal("264.29"), summary.totalSpent)
-        assertEquals(BigDecimal("735.71"), summary.remainingBudget)
+        assertEquals(2, summary.oneOffExpenseCount)
+        assertEquals(BigDecimal("14.29"), summary.periodicOnlyExpenses)
+        assertEquals(BigDecimal("11.99"), summary.subscriptionExpenses)
+        assertEquals(1, summary.activePeriodicCount)
+        assertEquals(1, summary.activeSubscriptionCount)
+        assertEquals(BigDecimal("26.28"), summary.amortizedExpenses)
+        assertEquals(BigDecimal("276.28"), summary.totalSpent)
+        assertEquals(BigDecimal("723.72"), summary.remainingBudget)
         assertEquals(BigDecimal("3000.00"), summary.totalIncome)
-        assertEquals(BigDecimal("2735.71"), summary.netCashflow)
+        assertEquals(BigDecimal("2723.72"), summary.netCashflow)
         assertEquals(BudgetPaceStatus.ON_TRACK, summary.paceStatus)
 
         assertEquals(3, summary.categoryBreakdowns.size)
@@ -100,7 +118,7 @@ class BudgetCalculatorTest {
 
         val health = summary.categoryBreakdowns.first { it.categoryId == 2L }
         assertEquals(BigDecimal("0.00"), health.oneOffAmount)
-        assertEquals(BigDecimal("14.29"), health.amortizedAmount)
+        assertEquals(BigDecimal("26.28"), health.amortizedAmount)
     }
 
     @Test

@@ -171,10 +171,17 @@ fun MonthSelectorBar(
             }
         }
 
-        IconButton(onClick = onNextMonth) {
+        val canGoNext = selectedMonth < currentMonth
+        IconButton(
+            onClick = onNextMonth,
+            enabled = canGoNext
+        ) {
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = "Next month"
+                contentDescription = "Next month",
+                tint = MaterialTheme.colorScheme.onSurface.copy(
+                    alpha = if (canGoNext) 1f else 0.25f
+                )
             )
         }
     }

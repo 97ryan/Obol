@@ -1,0 +1,5 @@
+* Added dedicated Subscriptions tab inside Recurring alongside Periodic amortized expenses.
+* Reorganized Monthly Breakdown card to clearly separate One-Time Expenses from Recurring Costs.
+* Added smooth animated theme color transitions across Light, Dark, AMOLED, and accent palettes.
+* Added spring-driven bottom navigation bar animations and directional tab transitions.
+* Prevented navigating into future months or picking future dates.

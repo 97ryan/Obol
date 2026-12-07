@@ -31,10 +31,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +68,7 @@ import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.MonthlyBudgetSummary
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
 import app.obol.ui.components.BudgetCapDialog
@@ -102,6 +105,7 @@ fun OverviewScreen(
     var showNewTransactionSheet by remember { mutableStateOf(false) }
     var editingPeriodic by remember { mutableStateOf<PeriodicExpense?>(null) }
     var showNewPeriodicSheet by remember { mutableStateOf(false) }
+    var newPeriodicKind by remember { mutableStateOf(PeriodicKind.PERIODIC) }
     var fabExpanded by remember { mutableStateOf(false) }
     var expandedCategoryKey by remember { mutableStateOf<String?>(null) }
 
@@ -131,6 +135,34 @@ fun OverviewScreen(
                                 tonalElevation = 2.dp
                             ) {
                                 Text(
+                                    text = "Subscription",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    fabExpanded = false
+                                    newPeriodicKind = PeriodicKind.SUBSCRIPTION
+                                    showNewPeriodicSheet = true
+                                },
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            ) {
+                                Icon(Icons.Rounded.Subscriptions, contentDescription = "Add subscription")
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(10.dp),
+                                tonalElevation = 2.dp
+                            ) {
+                                Text(
                                     text = "Periodic Expense",
                                     style = MaterialTheme.typography.labelLarge,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -139,6 +171,7 @@ fun OverviewScreen(
                             SmallFloatingActionButton(
                                 onClick = {
                                     fabExpanded = false
+                                    newPeriodicKind = PeriodicKind.PERIODIC
                                     showNewPeriodicSheet = true
                                 },
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -369,6 +402,7 @@ fun OverviewScreen(
     if (showNewPeriodicSheet || editingPeriodic != null) {
         PeriodicExpenseSheet(
             initialExpense = editingPeriodic,
+            defaultKind = newPeriodicKind,
             currency = state.currency,
             complexityMode = state.preferences.complexityMode,
             categories = state.categories,
@@ -516,14 +550,14 @@ private fun HeroBudgetCard(
             ) {
                 LegendMetric(
                     dotColor = if (isOverBudget) obolColors.overBudget else MaterialTheme.colorScheme.primary,
-                    label = "One-off",
+                    label = "One-time",
                     amount = summary.oneOffExpenses,
                     currency = currency,
                     modifier = Modifier.weight(1f)
                 )
                 LegendMetric(
                     dotColor = obolColors.amortized,
-                    label = "Amortized",
+                    label = "Recurring",
                     amount = summary.amortizedExpenses,
                     currency = currency,
                     modifier = Modifier.weight(1f)
@@ -610,26 +644,243 @@ private fun SimpleCashflowSection(
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Text(
+                    text = "Monthly Breakdown",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                // Money In row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Monthly Cashflow",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    TextButton(onClick = onViewPeriodic) {
-                        Text("Periodic items")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            color = obolColors.incomeContainer,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDownward,
+                                contentDescription = null,
+                                tint = obolColors.income,
+                                modifier = Modifier
+                                    .padding(7.dp)
+                                    .size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = "Money In",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
+                    CurrencyText(
+                        amount = summary.totalIncome,
+                        currency = currency,
+                        showPlusSign = summary.totalIncome > BigDecimal.ZERO,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = obolColors.income
+                    )
                 }
 
-                CashflowLine("Money In", summary.totalIncome, currency, obolColors.income, showPlus = true)
-                CashflowLine("One-off Spending", summary.oneOffExpenses.negate(), currency, MaterialTheme.colorScheme.onSurface)
-                CashflowLine("Periodic Amortized", summary.amortizedExpenses.negate(), currency, obolColors.amortized)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "OUTGOING",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // Distinct One-Time Expenses sub-card
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(onClick = onViewAllLedger)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier
+                                            .padding(7.dp)
+                                            .size(16.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "One-Time Expenses",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    val entryLabel = if (summary.oneOffExpenseCount == 1) "entry" else "entries"
+                                    Text(
+                                        text = "${summary.oneOffExpenseCount} $entryLabel this month",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                CurrencyText(
+                                    amount = summary.oneOffExpenses.negate(),
+                                    currency = currency,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = "Open ledger",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Distinct Recurring Costs sub-card
+                    Surface(
+                        color = obolColors.amortizedContainer.copy(alpha = 0.45f),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(onClick = onViewPeriodic)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Surface(
+                                        color = obolColors.amortizedContainer,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoMode,
+                                            contentDescription = null,
+                                            tint = obolColors.onAmortizedContainer,
+                                            modifier = Modifier
+                                                .padding(7.dp)
+                                                .size(16.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Recurring Costs",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "Monthly share",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "${CurrencyFormatter.format(summary.amortizedExpenses.negate(), currency)}/mo",
+                                        style = MaterialTheme.typography.titleSmall.tabularNumerals(),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = obolColors.amortized
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = "Manage recurring",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(
+                                color = obolColors.onAmortizedContainer.copy(alpha = 0.14f)
+                            )
+
+                            Column(
+                                modifier = Modifier.padding(start = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Subscriptions (${summary.activeSubscriptionCount})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${CurrencyFormatter.format(summary.subscriptionExpenses, currency)}/mo",
+                                        style = MaterialTheme.typography.bodySmall.tabularNumerals(),
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Periodic Amortized (${summary.activePeriodicCount})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${CurrencyFormatter.format(summary.periodicOnlyExpenses, currency)}/mo",
+                                        style = MaterialTheme.typography.bodySmall.tabularNumerals(),
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
@@ -638,11 +889,18 @@ private fun SimpleCashflowSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Net Cashflow",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column {
+                        Text(
+                            text = "Net Cashflow",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Income − All Outgoing",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     CurrencyText(
                         amount = summary.netCashflow,
                         currency = currency,
@@ -697,34 +955,6 @@ private fun SimpleCashflowSection(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CashflowLine(
-    label: String,
-    amount: BigDecimal,
-    currency: CurrencySpec,
-    amountColor: Color,
-    showPlus: Boolean = false
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        CurrencyText(
-            amount = amount,
-            currency = currency,
-            showPlusSign = showPlus,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = amountColor
-        )
     }
 }
 
@@ -885,10 +1115,10 @@ private fun CategoryBreakdownCard(
                         )
                         val detailParts = buildList {
                             if (breakdown.oneOffAmount > BigDecimal.ZERO) {
-                                add("One-off ${CurrencyFormatter.format(breakdown.oneOffAmount, currency)}")
+                                add("One-time ${CurrencyFormatter.format(breakdown.oneOffAmount, currency)}")
                             }
                             if (breakdown.amortizedAmount > BigDecimal.ZERO) {
-                                add("Amortized ${CurrencyFormatter.format(breakdown.amortizedAmount, currency)}/mo")
+                                add("Recurring ${CurrencyFormatter.format(breakdown.amortizedAmount, currency)}/mo")
                             }
                         }
                         Text(
@@ -957,7 +1187,11 @@ private fun CategoryBreakdownCard(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = "Amortized",
+                                        text = if (item.kind == PeriodicKind.SUBSCRIPTION) {
+                                            "Subscription"
+                                        } else {
+                                            "Periodic"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = obolColors.onAmortizedContainer,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

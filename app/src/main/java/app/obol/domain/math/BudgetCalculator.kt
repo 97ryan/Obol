@@ -6,6 +6,7 @@ import app.obol.domain.model.CategorySpending
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.MonthlyBudgetSummary
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
 import java.math.BigDecimal
@@ -44,7 +45,12 @@ object BudgetCalculator {
             acc.add(tx.amount.setScale(scale, RoundingMode.HALF_UP))
         }
         val activePeriodic = periodicExpenses.filter { it.isActive }
-        val amortizedExpenses = AmortizationCalculator.totalMonthlyAmortized(activePeriodic, scale)
+        val activePeriodicOnly = activePeriodic.filter { it.kind == PeriodicKind.PERIODIC }
+        val activeSubscriptions = activePeriodic.filter { it.kind == PeriodicKind.SUBSCRIPTION }
+
+        val periodicOnlyExpenses = AmortizationCalculator.totalMonthlyAmortized(activePeriodicOnly, scale)
+        val subscriptionExpenses = AmortizationCalculator.totalMonthlyAmortized(activeSubscriptions, scale)
+        val amortizedExpenses = periodicOnlyExpenses.add(subscriptionExpenses)
 
         val totalSpent = oneOffExpenses.add(amortizedExpenses)
         val normalizedCap = budgetCap.max(BigDecimal.ZERO).setScale(scale, RoundingMode.HALF_UP)
@@ -103,6 +109,11 @@ object BudgetCalculator {
             month = month,
             budgetCap = normalizedCap,
             oneOffExpenses = oneOffExpenses,
+            oneOffExpenseCount = expenseTransactions.size,
+            periodicOnlyExpenses = periodicOnlyExpenses,
+            subscriptionExpenses = subscriptionExpenses,
+            activePeriodicCount = activePeriodicOnly.size,
+            activeSubscriptionCount = activeSubscriptions.size,
             amortizedExpenses = amortizedExpenses,
             totalSpent = totalSpent,
             totalIncome = totalIncome,
