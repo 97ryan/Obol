@@ -1,14 +1,11 @@
 package app.obol.ui.screens.periodic
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,18 +16,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoMode
-import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,17 +51,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.obol.domain.math.AmortizationCalculator
 import app.obol.domain.math.CurrencyFormatter
 import app.obol.domain.model.Category
+import app.obol.domain.model.CategoryType
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.PeriodicExpense
-import app.obol.domain.model.PeriodicKind
+import app.obol.domain.model.RenewalInfo
 import app.obol.ui.components.CurrencyText
 import app.obol.ui.components.EmptyStateCard
+import app.obol.ui.components.ObolIconBadge
+import app.obol.ui.components.ObolScreenHeader
 import app.obol.ui.components.PeriodicExpenseSheet
 import app.obol.ui.components.SectionHeader
+import app.obol.ui.components.formatRenewalBadge
 import app.obol.ui.icons.CategoryIcons
 import app.obol.ui.theme.LocalObolColors
 import app.obol.ui.theme.tabularNumerals
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
 @Composable
@@ -70,35 +76,20 @@ fun PeriodicScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val obolColors = LocalObolColors.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var editingExpense by remember { mutableStateOf<PeriodicExpense?>(null) }
     var showNewSheet by remember { mutableStateOf(false) }
 
     val categoryMap = remember(state.categories) { state.categories.associateBy { it.id } }
 
-    val activeItems = if (state.selectedTab == PeriodicKind.PERIODIC) {
-        state.periodicActiveItems
-    } else {
-        state.subscriptionActiveItems
-    }
-    val pausedItems = if (state.selectedTab == PeriodicKind.PERIODIC) {
-        state.periodicPausedItems
-    } else {
-        state.subscriptionPausedItems
-    }
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(onClick = { showNewSheet = true }) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = if (state.selectedTab == PeriodicKind.SUBSCRIPTION) {
-                        "Add subscription"
-                    } else {
-                        "Add periodic expense"
-                    }
-                )
+                Icon(Icons.Rounded.Add, contentDescription = "Add recurring expense")
             }
         }
     ) { innerPadding ->
@@ -110,40 +101,7 @@ fun PeriodicScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Text(
-                    text = "Recurring",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            item {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    val tabs = listOf(
-                        PeriodicKind.PERIODIC to "Periodic (${state.periodicActiveItems.size + state.periodicPausedItems.size})",
-                        PeriodicKind.SUBSCRIPTION to "Subscriptions (${state.subscriptionActiveItems.size + state.subscriptionPausedItems.size})"
-                    )
-                    tabs.forEachIndexed { index, (kind, label) ->
-                        SegmentedButton(
-                            selected = state.selectedTab == kind,
-                            onClick = { viewModel.selectTab(kind) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
-                            icon = {
-                                Icon(
-                                    imageVector = if (kind == PeriodicKind.PERIODIC) {
-                                        Icons.Rounded.AutoMode
-                                    } else {
-                                        Icons.Rounded.Subscriptions
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        ) {
-                            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+                ObolScreenHeader(title = "Recurring")
             }
 
             item {
@@ -154,7 +112,7 @@ fun PeriodicScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -166,7 +124,11 @@ fun PeriodicScreen(
                                 tint = obolColors.onAmortizedContainer
                             )
                             Text(
-                                text = "Total Monthly Recurring",
+                                text = if (state.isCategoryFiltered && state.activeFilterLabel != null) {
+                                    "${state.activeFilterLabel} · Monthly Burn"
+                                } else {
+                                    "Monthly Recurring Burn"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = obolColors.onAmortizedContainer
                             )
@@ -176,7 +138,7 @@ fun PeriodicScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             CurrencyText(
-                                amount = state.totalMonthlyRecurring,
+                                amount = state.totalMonthlyAmortized,
                                 currency = state.currency,
                                 style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = obolColors.onAmortizedContainer
@@ -188,31 +150,8 @@ fun PeriodicScreen(
                                 modifier = Modifier.padding(bottom = 5.dp)
                             )
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            RecurringSplitPill(
-                                label = "Periodic",
-                                amount = state.periodicMonthlyTotal,
-                                currency = state.currency,
-                                selected = state.selectedTab == PeriodicKind.PERIODIC,
-                                onClick = { viewModel.selectTab(PeriodicKind.PERIODIC) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            RecurringSplitPill(
-                                label = "Subscriptions",
-                                amount = state.subscriptionMonthlyTotal,
-                                currency = state.currency,
-                                selected = state.selectedTab == PeriodicKind.SUBSCRIPTION,
-                                onClick = { viewModel.selectTab(PeriodicKind.SUBSCRIPTION) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
                         Text(
-                            text = "${CurrencyFormatter.format(state.totalAnnualized, state.currency)}/year · Factored into your monthly budget automatically.",
+                            text = "${CurrencyFormatter.format(state.totalAnnualized, state.currency)}/year · Factored automatically into your monthly budget without double-counting lump-sum purchases.",
                             style = MaterialTheme.typography.bodySmall.tabularNumerals(),
                             color = obolColors.onAmortizedContainer.copy(alpha = 0.85f)
                         )
@@ -220,76 +159,107 @@ fun PeriodicScreen(
                 }
             }
 
-            item {
-                AnimatedContent(
-                    targetState = state.selectedTab,
-                    transitionSpec = {
-                        val forward = targetState.ordinal >= initialState.ordinal
-                        val slideIn = slideInHorizontally { width -> if (forward) width / 6 else -width / 6 }
-                        val slideOut = slideOutHorizontally { width -> if (forward) -width / 6 else width / 6 }
-                        (slideIn + fadeIn()) togetherWith (slideOut + fadeOut())
-                    },
-                    label = "PeriodicTabContent"
-                ) { tab ->
-                    val tabActive = if (tab == PeriodicKind.PERIODIC) {
-                        state.periodicActiveItems
-                    } else {
-                        state.subscriptionActiveItems
-                    }
-                    val tabPaused = if (tab == PeriodicKind.PERIODIC) {
-                        state.periodicPausedItems
-                    } else {
-                        state.subscriptionPausedItems
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (tabActive.isEmpty() && tabPaused.isEmpty()) {
-                            if (tab == PeriodicKind.PERIODIC) {
-                                EmptyStateCard(
-                                    icon = Icons.Rounded.AutoMode,
-                                    title = "Smooth out non-monthly purchases",
-                                    subtitle = "Track supplements every 3.5 months, car maintenance every 6 months, or annual renewals. Obol spreads them cleanly across every month.",
-                                    actionLabel = "Add Periodic Expense",
-                                    onAction = { showNewSheet = true }
-                                )
-                            } else {
-                                EmptyStateCard(
-                                    icon = Icons.Rounded.Subscriptions,
-                                    title = "Track recurring subscriptions",
-                                    subtitle = "Keep streaming, cloud storage, gym, phone plans, and annual memberships in one clear place.",
-                                    actionLabel = "Add Subscription",
-                                    onAction = { showNewSheet = true }
-                                )
-                            }
-                        } else {
-                            if (tabActive.isNotEmpty()) {
-                                SectionHeader(title = "Active (${tabActive.size})")
-                                tabActive.forEach { item ->
-                                    PeriodicExpenseCard(
-                                        expense = item,
-                                        currency = state.currency,
-                                        complexityMode = state.preferences.complexityMode,
-                                        category = item.categoryId?.let { categoryMap[it] },
-                                        onToggleActive = { active -> viewModel.toggleActive(item, active) },
-                                        onClick = { editingExpense = item }
-                                    )
-                                }
-                            }
-
-                            if (tabPaused.isNotEmpty()) {
-                                SectionHeader(title = "Paused (${tabPaused.size})")
-                                tabPaused.forEach { item ->
-                                    PeriodicExpenseCard(
-                                        expense = item,
-                                        currency = state.currency,
-                                        complexityMode = state.preferences.complexityMode,
-                                        category = item.categoryId?.let { categoryMap[it] },
-                                        onToggleActive = { active -> viewModel.toggleActive(item, active) },
-                                        onClick = { editingExpense = item }
-                                    )
-                                }
-                            }
+            if (state.preferences.complexityMode == ComplexityMode.DETAILED && state.hasAnyItems) {
+                item {
+                    val filterCategories = remember(state.categories) {
+                        state.categories.filter { cat ->
+                            !cat.isHidden &&
+                                (cat.type == CategoryType.EXPENSE || cat.type == CategoryType.BOTH)
                         }
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = state.selectedCategoryId == null && !state.filterUncategorizedOnly,
+                            onClick = viewModel::selectAllCategories,
+                            label = { Text("All") }
+                        )
+                        FilterChip(
+                            selected = state.filterUncategorizedOnly,
+                            onClick = viewModel::selectUncategorizedFilter,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Label,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Uncategorized") }
+                        )
+                        filterCategories.forEach { cat ->
+                            FilterChip(
+                                selected = state.selectedCategoryId == cat.id,
+                                onClick = { viewModel.selectCategoryFilter(cat.id) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = CategoryIcons.resolve(cat.iconKey),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(cat.name) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.activeItems.isEmpty() && state.pausedItems.isEmpty()) {
+                item {
+                    if (state.hasAnyItems && state.isCategoryFiltered) {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.AutoMode,
+                            title = "No matching recurring items",
+                            subtitle = "No recurring bills match ${state.activeFilterLabel ?: "this filter"}.",
+                            actionLabel = "Show all",
+                            onAction = viewModel::selectAllCategories
+                        )
+                    } else {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.AutoMode,
+                            title = "Smooth out recurring & non-monthly costs",
+                            subtitle = "Track subscriptions, supplements every 3.5 months, car maintenance every 6 months, or annual renewals. Tag them with any category like Subscriptions.",
+                            actionLabel = "Add Recurring Expense",
+                            onAction = { showNewSheet = true }
+                        )
+                    }
+                }
+            } else {
+                if (state.activeItems.isNotEmpty()) {
+                    item {
+                        SectionHeader(title = "Active (${state.activeItems.size})")
+                    }
+                    items(state.activeItems, key = { it.id }) { item ->
+                        PeriodicExpenseCard(
+                            expense = item,
+                            currency = state.currency,
+                            complexityMode = state.preferences.complexityMode,
+                            category = item.categoryId?.let { categoryMap[it] },
+                            renewalInfo = state.renewalById[item.id],
+                            onToggleActive = { active -> viewModel.toggleActive(item, active) },
+                            onClick = { editingExpense = item },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+
+                if (state.pausedItems.isNotEmpty()) {
+                    item {
+                        SectionHeader(title = "Paused (${state.pausedItems.size})")
+                    }
+                    items(state.pausedItems, key = { it.id }) { item ->
+                        PeriodicExpenseCard(
+                            expense = item,
+                            currency = state.currency,
+                            complexityMode = state.preferences.complexityMode,
+                            category = item.categoryId?.let { categoryMap[it] },
+                            renewalInfo = null,
+                            onToggleActive = { active -> viewModel.toggleActive(item, active) },
+                            onClick = { editingExpense = item },
+                            modifier = Modifier.animateItem()
+                        )
                     }
                 }
             }
@@ -299,13 +269,11 @@ fun PeriodicScreen(
     if (showNewSheet || editingExpense != null) {
         PeriodicExpenseSheet(
             initialExpense = editingExpense,
-            defaultKind = state.selectedTab,
             currency = state.currency,
             complexityMode = state.preferences.complexityMode,
             categories = state.categories,
             onSave = { item ->
                 viewModel.savePeriodicExpense(item)
-                viewModel.selectTab(item.kind)
                 showNewSheet = false
                 editingExpense = null
             },
@@ -313,6 +281,16 @@ fun PeriodicScreen(
                 {
                     viewModel.deletePeriodicExpense(existing)
                     editingExpense = null
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Recurring expense deleted",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.restorePeriodicExpense(existing)
+                        }
+                    }
                 }
             },
             onDismiss = {
@@ -323,62 +301,14 @@ fun PeriodicScreen(
     }
 }
 
-@Composable
-private fun RecurringSplitPill(
-    label: String,
-    amount: BigDecimal,
-    currency: CurrencySpec,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val obolColors = LocalObolColors.current
-    Surface(
-        color = if (selected) {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
-        } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.42f)
-        },
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    obolColors.onAmortizedContainer.copy(alpha = 0.85f)
-                }
-            )
-            Text(
-                text = "${CurrencyFormatter.format(amount, currency)}/mo",
-                style = MaterialTheme.typography.titleSmall.tabularNumerals(),
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    obolColors.onAmortizedContainer
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PeriodicExpenseCard(
     expense: PeriodicExpense,
     currency: CurrencySpec,
     complexityMode: ComplexityMode,
     category: Category?,
+    renewalInfo: RenewalInfo?,
     onToggleActive: (Boolean) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -419,28 +349,22 @@ private fun PeriodicExpenseCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    val icon = if (complexityMode == ComplexityMode.DETAILED && category != null) {
-                        CategoryIcons.resolve(category.iconKey)
-                    } else if (expense.kind == PeriodicKind.SUBSCRIPTION) {
-                        Icons.Rounded.Subscriptions
-                    } else {
-                        Icons.Rounded.AutoMode
-                    }
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (expense.isActive) obolColors.amortized else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(10.dp)
-                            .size(20.dp)
-                    )
+                val icon = if (complexityMode == ComplexityMode.DETAILED && category != null) {
+                    CategoryIcons.resolve(category.iconKey)
+                } else {
+                    Icons.Rounded.AutoMode
                 }
+                ObolIconBadge(
+                    icon = icon,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = if (expense.isActive) {
+                        obolColors.amortized
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = expense.name,
                         style = MaterialTheme.typography.titleMedium,
@@ -455,12 +379,44 @@ private fun PeriodicExpenseCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (complexityMode == ComplexityMode.DETAILED) {
-                        Text(
-                            text = category?.name ?: "Uncategorized",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    val showCategory = complexityMode == ComplexityMode.DETAILED
+                    val activeRenewal = renewalInfo?.takeIf { expense.isActive }
+                    if (showCategory || activeRenewal != null) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (showCategory) {
+                                Text(
+                                    text = category?.name ?: "Uncategorized",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                            }
+                            if (activeRenewal != null) {
+                                val dueSoon = !activeRenewal.isFutureStart && activeRenewal.daysUntil <= 7L
+                                Surface(
+                                    color = if (dueSoon) {
+                                        obolColors.warningContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = formatRenewalBadge(activeRenewal),
+                                        style = MaterialTheme.typography.labelSmall.tabularNumerals(),
+                                        color = if (dueSoon) {
+                                            obolColors.warning
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

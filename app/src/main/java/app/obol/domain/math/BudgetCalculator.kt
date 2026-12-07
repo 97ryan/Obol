@@ -6,7 +6,6 @@ import app.obol.domain.model.CategorySpending
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.MonthlyBudgetSummary
 import app.obol.domain.model.PeriodicExpense
-import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
 import java.math.BigDecimal
@@ -44,13 +43,10 @@ object BudgetCalculator {
         val totalIncome = incomeTransactions.fold(zero) { acc, tx ->
             acc.add(tx.amount.setScale(scale, RoundingMode.HALF_UP))
         }
-        val activePeriodic = periodicExpenses.filter { it.isActive }
-        val activePeriodicOnly = activePeriodic.filter { it.kind == PeriodicKind.PERIODIC }
-        val activeSubscriptions = activePeriodic.filter { it.kind == PeriodicKind.SUBSCRIPTION }
-
-        val periodicOnlyExpenses = AmortizationCalculator.totalMonthlyAmortized(activePeriodicOnly, scale)
-        val subscriptionExpenses = AmortizationCalculator.totalMonthlyAmortized(activeSubscriptions, scale)
-        val amortizedExpenses = periodicOnlyExpenses.add(subscriptionExpenses)
+        val activePeriodic = periodicExpenses.filter {
+            AmortizationCalculator.isApplicableInMonth(it, month)
+        }
+        val amortizedExpenses = AmortizationCalculator.totalMonthlyAmortized(activePeriodic, scale)
 
         val totalSpent = oneOffExpenses.add(amortizedExpenses)
         val normalizedCap = budgetCap.max(BigDecimal.ZERO).setScale(scale, RoundingMode.HALF_UP)
@@ -75,13 +71,33 @@ object BudgetCalculator {
             BigDecimal.ZERO
         }
 
+        val discretionaryCap = normalizedCap.subtract(amortizedExpenses)
+        val variablePercentUsed = ratioPercent(oneOffExpenses, discretionaryCap)
+
         val paceStatus = when {
             normalizedCap <= BigDecimal.ZERO -> BudgetPaceStatus.NO_BUDGET_SET
             totalSpent > normalizedCap -> BudgetPaceStatus.OVER_BUDGET
             percentUsed >= NEAR_LIMIT_THRESHOLD -> BudgetPaceStatus.NEAR_LIMIT
-            YearMonth.from(today) == month && percentUsed > pacePercentOfMonth.add(PACE_TOLERANCE) ->
+            YearMonth.from(today) == month &&
+                discretionaryCap > BigDecimal.ZERO &&
+                variablePercentUsed > pacePercentOfMonth.add(PACE_TOLERANCE) ->
                 BudgetPaceStatus.AHEAD_OF_PACE
             else -> BudgetPaceStatus.ON_TRACK
+        }
+
+        val projectedMonthEndSpend = if (YearMonth.from(today) == month && elapsedDays > 0) {
+            if (oneOffExpenses <= BigDecimal.ZERO) {
+                amortizedExpenses
+            } else {
+                amortizedExpenses.add(
+                    oneOffExpenses
+                        .multiply(BigDecimal(daysInMonth), MC)
+                        .divide(BigDecimal(elapsedDays), MC)
+                        .setScale(scale, RoundingMode.HALF_UP)
+                )
+            }
+        } else {
+            totalSpent
         }
 
         val remainingDaysInclusive = when {
@@ -110,12 +126,10 @@ object BudgetCalculator {
             budgetCap = normalizedCap,
             oneOffExpenses = oneOffExpenses,
             oneOffExpenseCount = expenseTransactions.size,
-            periodicOnlyExpenses = periodicOnlyExpenses,
-            subscriptionExpenses = subscriptionExpenses,
-            activePeriodicCount = activePeriodicOnly.size,
-            activeSubscriptionCount = activeSubscriptions.size,
+            activePeriodicCount = activePeriodic.size,
             amortizedExpenses = amortizedExpenses,
             totalSpent = totalSpent,
+            projectedMonthEndSpend = projectedMonthEndSpend,
             totalIncome = totalIncome,
             remainingBudget = remainingBudget,
             percentUsed = percentUsed,

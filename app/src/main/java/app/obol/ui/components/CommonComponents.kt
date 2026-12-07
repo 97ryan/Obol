@@ -63,10 +63,12 @@ import app.obol.domain.math.CurrencyCatalog
 import app.obol.domain.math.CurrencyFormatter
 import app.obol.domain.model.BudgetPaceStatus
 import app.obol.domain.model.CurrencySpec
+import app.obol.domain.model.RenewalInfo
 import app.obol.ui.theme.LocalObolColors
 import app.obol.ui.theme.tabularNumerals
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -110,14 +112,90 @@ fun ObolCoinMark(
 }
 
 @Composable
+fun ObolIconBadge(
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = 20.dp,
+    cornerRadius: Dp = 12.dp
+) {
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(cornerRadius),
+        modifier = modifier.size(size)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+@Composable
+fun ObolScreenHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            leading?.invoke()
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+fun formatRenewalBadge(
+    info: RenewalInfo,
+    today: LocalDate = LocalDate.now()
+): String {
+    val sameYearFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+    val fullFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+    val formattedDate = if (info.nextDate.year == today.year) {
+        info.nextDate.format(sameYearFormatter)
+    } else {
+        info.nextDate.format(fullFormatter)
+    }
+
+    return when {
+        info.isFutureStart -> "Starts $formattedDate"
+        info.daysUntil == 0L -> "Due today"
+        info.daysUntil == 1L -> "Due tomorrow"
+        info.daysUntil <= 30L -> "Due in ${info.daysUntil}d · $formattedDate"
+        else -> "Next $formattedDate"
+    }
+}
+
+@Composable
 fun MonthSelectorBar(
     selectedMonth: YearMonth,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onResetToCurrentMonth: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    currentMonth: YearMonth = YearMonth.now()
 ) {
-    val currentMonth = remember { YearMonth.now() }
     val formatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
 
     Row(

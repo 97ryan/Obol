@@ -2,6 +2,7 @@ package app.obol.ui.screens.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.obol.di.SelectedMonthStore
 import app.obol.domain.math.CurrencyCatalog
 import app.obol.domain.model.Category
 import app.obol.domain.model.ComplexityMode
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -49,17 +49,17 @@ data class TransactionsUiState(
 
 class TransactionsViewModel(
     private val repository: ObolRepository,
-    preferencesRepository: PreferencesRepository
+    preferencesRepository: PreferencesRepository,
+    private val selectedMonthStore: SelectedMonthStore
 ) : ViewModel() {
 
-    private val selectedMonth = MutableStateFlow(YearMonth.now())
     private val searchQuery = MutableStateFlow("")
     private val typeFilter = MutableStateFlow(LedgerTypeFilter.ALL)
     private val selectedCategoryId = MutableStateFlow<Long?>(null)
     private val filterUncategorizedOnly = MutableStateFlow(false)
 
     private val filterState = combine(
-        selectedMonth,
+        selectedMonthStore.selectedMonth,
         searchQuery,
         typeFilter,
         selectedCategoryId,
@@ -142,18 +142,15 @@ class TransactionsViewModel(
     )
 
     fun previousMonth() {
-        selectedMonth.update { it.minusMonths(1) }
+        selectedMonthStore.previousMonth()
     }
 
     fun nextMonth() {
-        val currentMonth = YearMonth.now()
-        selectedMonth.update { month ->
-            if (month < currentMonth) month.plusMonths(1) else currentMonth
-        }
+        selectedMonthStore.nextMonth()
     }
 
     fun resetToCurrentMonth() {
-        selectedMonth.value = YearMonth.now()
+        selectedMonthStore.resetToCurrentMonth()
     }
 
     fun setSearchQuery(query: String) {

@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,6 +72,8 @@ import app.obol.domain.model.ThemeMode
 import app.obol.ui.components.BudgetCapDialog
 import app.obol.ui.components.CurrencyPickerDialog
 import app.obol.ui.components.ObolCoinMark
+import app.obol.ui.components.ObolIconBadge
+import app.obol.ui.components.ObolScreenHeader
 import app.obol.ui.components.SectionHeader
 import app.obol.ui.theme.paletteSwatchColor
 import app.obol.ui.theme.tabularNumerals
@@ -145,11 +148,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
+                ObolScreenHeader(title = "Settings")
             }
 
             item {
@@ -358,7 +357,7 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = Icons.Rounded.Upload,
                             title = "Export JSON Backup",
-                            subtitle = "Full portable backup including categories, periodic schedules & budget",
+                            subtitle = "Full portable backup including categories, recurring schedules & budget",
                             onClick = { exportJsonLauncher.launch("obol-backup-$stamp.json") }
                         )
                         HorizontalDivider(
@@ -378,7 +377,7 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = Icons.Rounded.Upload,
                             title = "Export CSV Ledger",
-                            subtitle = "Spreadsheet-compatible ledger and periodic schedules",
+                            subtitle = "Spreadsheet-compatible ledger and recurring schedules",
                             onClick = { exportCsvLauncher.launch("obol-ledger-$stamp.csv") }
                         )
                         HorizontalDivider(
@@ -528,10 +527,13 @@ private fun SettingsActionRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+            ObolIconBadge(
+                icon = icon,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary,
+                size = 36.dp,
+                iconSize = 18.dp,
+                cornerRadius = 10.dp
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -569,6 +571,7 @@ private fun PaletteChip(
     } else {
         paletteSwatchColor(palette)
     }
+    val checkTint = if (swatchColor.luminance() > 0.5f) Color.Black else Color.White
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -601,7 +604,7 @@ private fun PaletteChip(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = "Selected",
-                        tint = Color.White,
+                        tint = checkTint,
                         modifier = Modifier.size(16.dp)
                     )
                 }

@@ -12,17 +12,49 @@ import app.obol.data.repository.ObolRepositoryImpl
 import app.obol.domain.repository.ObolRepository
 import app.obol.domain.repository.PreferencesRepository
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.time.YearMonth
+
+class SelectedMonthStore {
+    private val _selectedMonth = MutableStateFlow(YearMonth.now())
+    val selectedMonth: StateFlow<YearMonth> = _selectedMonth.asStateFlow()
+
+    fun previousMonth() {
+        _selectedMonth.update { it.minusMonths(1) }
+    }
+
+    fun nextMonth() {
+        val currentMonth = YearMonth.now()
+        _selectedMonth.update { month ->
+            if (month < currentMonth) month.plusMonths(1) else currentMonth
+        }
+    }
+
+    fun resetToCurrentMonth() {
+        _selectedMonth.value = YearMonth.now()
+    }
+}
+
 class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
+
+    val selectedMonthStore: SelectedMonthStore by lazy {
+        SelectedMonthStore()
+    }
 
     val database: ObolDatabase by lazy {
         Room.databaseBuilder(
             appContext,
             ObolDatabase::class.java,
             "obol_budget.db"
-        ).addMigrations(ObolDatabase.MIGRATION_1_2)
-            .build()
+        ).addMigrations(
+            ObolDatabase.MIGRATION_1_2,
+            ObolDatabase.MIGRATION_2_3
+        ).build()
     }
 
     val repository: ObolRepository by lazy {

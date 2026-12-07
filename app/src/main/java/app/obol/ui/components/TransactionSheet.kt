@@ -37,12 +37,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -57,6 +60,7 @@ import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
 import app.obol.ui.icons.CategoryIcons
 import app.obol.ui.theme.tabularNumerals
+import kotlinx.coroutines.delay
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -78,6 +82,14 @@ fun TransactionSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = initialTransaction != null
+    val amountFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(initialTransaction) {
+        if (initialTransaction == null) {
+            delay(180)
+            runCatching { amountFocusRequester.requestFocus() }
+        }
+    }
 
     var type by remember(initialTransaction) {
         mutableStateOf(initialTransaction?.type ?: TransactionType.EXPENSE)
@@ -182,7 +194,9 @@ fun TransactionSheet(
                     keyboardType = KeyboardType.Decimal,
                     imeAction = ImeAction.Next
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(amountFocusRequester)
             )
 
             OutlinedTextField(

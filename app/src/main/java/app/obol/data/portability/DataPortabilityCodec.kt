@@ -4,7 +4,6 @@ import app.obol.domain.model.Category
 import app.obol.domain.model.CategoryType
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.PeriodicExpense
-import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.RecurrenceUnit
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
@@ -72,7 +71,6 @@ data class ExportedPeriodicExpense(
     val startDate: String,
     val note: String = "",
     val isActive: Boolean = true,
-    val kind: String = PeriodicKind.PERIODIC.name,
     val createdAtEpochMillis: Long = 0L
 )
 
@@ -93,7 +91,7 @@ object DataPortabilityCodec {
     }
 
     private const val CSV_HEADER =
-        "record_type,date,type,name_or_note,amount,category,interval_value,interval_unit,is_active,note,kind"
+        "record_type,date,type,name_or_note,amount,category,interval_value,interval_unit,is_active,note"
 
     fun encodeJson(
         preferences: UserPreferences,
@@ -146,7 +144,6 @@ object DataPortabilityCodec {
                     startDate = item.startDate.toString(),
                     note = item.note,
                     isActive = item.isActive,
-                    kind = item.kind.name,
                     createdAtEpochMillis = item.createdAtEpochMillis
                 )
             }
@@ -224,7 +221,6 @@ object DataPortabilityCodec {
             val parsedInterval = runCatching { BigDecimal(item.intervalValue) }.getOrNull()
             val parsedUnit = runCatching { RecurrenceUnit.valueOf(item.intervalUnit) }.getOrNull()
             val parsedDate = runCatching { LocalDate.parse(item.startDate) }.getOrNull()
-            val parsedKind = runCatching { PeriodicKind.valueOf(item.kind) }.getOrDefault(PeriodicKind.PERIODIC)
             if (parsedCost == null || parsedCost <= BigDecimal.ZERO ||
                 parsedInterval == null || parsedInterval <= BigDecimal.ZERO ||
                 parsedUnit == null || parsedDate == null
@@ -242,7 +238,6 @@ object DataPortabilityCodec {
                     startDate = parsedDate,
                     note = item.note,
                     isActive = item.isActive,
-                    kind = parsedKind,
                     createdAtEpochMillis = if (item.createdAtEpochMillis > 0L) item.createdAtEpochMillis else System.currentTimeMillis()
                 )
             }
@@ -279,7 +274,6 @@ object DataPortabilityCodec {
                     "",
                     "",
                     "",
-                    "",
                     ""
                 ).joinToString(",") { escapeCsvField(it) }
             )
@@ -298,8 +292,7 @@ object DataPortabilityCodec {
                     item.intervalValue.toPlainString(),
                     item.intervalUnit.name,
                     item.isActive.toString(),
-                    item.note,
-                    item.kind.name
+                    item.note
                 ).joinToString(",") { escapeCsvField(it) }
             )
         }
@@ -394,10 +387,6 @@ object DataPortabilityCodec {
                         }
                     } ?: true
                     val note = cols.getOrNull(9) ?: ""
-                    val kind = cols.getOrNull(10)?.trim()?.uppercase()
-                        ?.takeIf { it.isNotEmpty() }
-                        ?.let { runCatching { PeriodicKind.valueOf(it) }.getOrNull() }
-                        ?: PeriodicKind.PERIODIC
                     if (intervalVal == null || intervalVal <= BigDecimal.ZERO || intervalUnit == null) {
                         skipped++
                     } else {
@@ -410,8 +399,7 @@ object DataPortabilityCodec {
                             categoryId = ensureCategory(categoryName, CategoryType.EXPENSE),
                             startDate = date,
                             note = note,
-                            isActive = isActive,
-                            kind = kind
+                            isActive = isActive
                         )
                     }
                 }

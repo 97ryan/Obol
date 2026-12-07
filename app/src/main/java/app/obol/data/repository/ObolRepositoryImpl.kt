@@ -196,6 +196,7 @@ class ObolRepositoryImpl(
         CategoryEntity(name = "Discretionary", iconKey = "shopping_bag", type = CategoryType.EXPENSE, isDefault = true, sortOrder = 6),
         CategoryEntity(name = "Savings", iconKey = "savings", type = CategoryType.EXPENSE, isDefault = true, sortOrder = 7),
         CategoryEntity(name = "Health / Supplements", iconKey = "favorite", type = CategoryType.EXPENSE, isDefault = true, sortOrder = 8),
-        CategoryEntity(name = "Income", iconKey = "account_balance_wallet", type = CategoryType.INCOME, isDefault = true, sortOrder = 9)
+        CategoryEntity(name = "Subscriptions", iconKey = "subscriptions", type = CategoryType.EXPENSE, isDefault = true, sortOrder = 9),
+        CategoryEntity(name = "Income", iconKey = "account_balance_wallet", type = CategoryType.INCOME, isDefault = true, sortOrder = 10)
     )
 }

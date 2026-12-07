@@ -203,7 +203,8 @@ fun ObolApp(
                         factory = obolViewModelFactory {
                             OverviewViewModel(
                                 repository = container.repository,
-                                preferencesRepository = container.preferencesRepository
+                                preferencesRepository = container.preferencesRepository,
+                                selectedMonthStore = container.selectedMonthStore
                             )
                         }
                     )
@@ -219,7 +220,8 @@ fun ObolApp(
                         factory = obolViewModelFactory {
                             TransactionsViewModel(
                                 repository = container.repository,
-                                preferencesRepository = container.preferencesRepository
+                                preferencesRepository = container.preferencesRepository,
+                                selectedMonthStore = container.selectedMonthStore
                             )
                         }
                     )

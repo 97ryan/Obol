@@ -5,9 +5,10 @@ import androidx.lifecycle.viewModelScope
 import app.obol.domain.math.AmortizationCalculator
 import app.obol.domain.math.CurrencyCatalog
 import app.obol.domain.model.Category
+import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.PeriodicExpense
-import app.obol.domain.model.PeriodicKind
+import app.obol.domain.model.RenewalInfo
 import app.obol.domain.model.UserPreferences
 import app.obol.domain.repository.ObolRepository
 import app.obol.domain.repository.PreferencesRepository
@@ -18,19 +19,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.time.LocalDate
 
 data class PeriodicUiState(
     val preferences: UserPreferences = UserPreferences(),
     val currency: CurrencySpec = CurrencyCatalog.findByCode("USD"),
     val categories: List<Category> = emptyList(),
-    val selectedTab: PeriodicKind = PeriodicKind.PERIODIC,
-    val periodicActiveItems: List<PeriodicExpense> = emptyList(),
-    val periodicPausedItems: List<PeriodicExpense> = emptyList(),
-    val periodicMonthlyTotal: BigDecimal = BigDecimal.ZERO,
-    val subscriptionActiveItems: List<PeriodicExpense> = emptyList(),
-    val subscriptionPausedItems: List<PeriodicExpense> = emptyList(),
-    val subscriptionMonthlyTotal: BigDecimal = BigDecimal.ZERO,
-    val totalMonthlyRecurring: BigDecimal = BigDecimal.ZERO,
+    val selectedCategoryId: Long? = null,
+    val filterUncategorizedOnly: Boolean = false,
+    val isCategoryFiltered: Boolean = false,
+    val activeFilterLabel: String? = null,
+    val hasAnyItems: Boolean = false,
+    val activeItems: List<PeriodicExpense> = emptyList(),
+    val pausedItems: List<PeriodicExpense> = emptyList(),
+    val renewalById: Map<Long, RenewalInfo> = emptyMap(),
+    val totalMonthlyAmortized: BigDecimal = BigDecimal.ZERO,
     val totalAnnualized: BigDecimal = BigDecimal.ZERO
 )
 
@@ -39,41 +42,68 @@ class PeriodicViewModel(
     preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
-    private val selectedTab = MutableStateFlow(PeriodicKind.PERIODIC)
+    private val selectedCategoryId = MutableStateFlow<Long?>(null)
+    private val filterUncategorizedOnly = MutableStateFlow(false)
 
     val uiState: StateFlow<PeriodicUiState> = combine(
-        selectedTab,
         preferencesRepository.userPreferences,
         repository.observeCategories(),
-        repository.observePeriodicExpenses()
-    ) { tab, prefs, categories, items ->
+        repository.observePeriodicExpenses(),
+        selectedCategoryId,
+        filterUncategorizedOnly
+    ) { prefs, categories, items, selectedCatId, uncategorizedOnly ->
         val currency = CurrencyCatalog.findByCode(prefs.currencyCode)
+        val catMap = categories.associateBy { it.id }
+        val detailed = prefs.complexityMode == ComplexityMode.DETAILED
 
-        val periodicItems = items.filter { it.kind == PeriodicKind.PERIODIC }
-        val subscriptionItems = items.filter { it.kind == PeriodicKind.SUBSCRIPTION }
+        val effectiveUncategorized = detailed && uncategorizedOnly
+        val effectiveCatId = if (detailed && !effectiveUncategorized && selectedCatId != null && catMap.containsKey(selectedCatId)) {
+            selectedCatId
+        } else {
+            null
+        }
+        val isFiltered = effectiveUncategorized || effectiveCatId != null
+        val filterLabel = when {
+            effectiveUncategorized -> "Uncategorized"
+            effectiveCatId != null -> catMap[effectiveCatId]?.name
+            else -> null
+        }
 
-        val periodicActive = periodicItems.filter { it.isActive }
-        val periodicPaused = periodicItems.filter { !it.isActive }
-        val subscriptionActive = subscriptionItems.filter { it.isActive }
-        val subscriptionPaused = subscriptionItems.filter { !it.isActive }
+        val filteredItems = items.filter { item ->
+            when {
+                effectiveUncategorized -> item.categoryId == null || !catMap.containsKey(item.categoryId)
+                effectiveCatId != null -> item.categoryId == effectiveCatId
+                else -> true
+            }
+        }
 
-        val periodicMonthly = AmortizationCalculator.totalMonthlyAmortized(periodicActive, currency.fractionDigits)
-        val subscriptionMonthly = AmortizationCalculator.totalMonthlyAmortized(subscriptionActive, currency.fractionDigits)
-        val totalMonthly = periodicMonthly.add(subscriptionMonthly)
-        val annual = AmortizationCalculator.annualEquivalent(totalMonthly, currency.fractionDigits)
+        val itemComparator = compareByDescending<PeriodicExpense> {
+            AmortizationCalculator.monthlyEquivalent(it, currency.fractionDigits)
+        }.thenBy { it.name.lowercase() }
+
+        val active = filteredItems.filter { it.isActive }.sortedWith(itemComparator)
+        val paused = filteredItems.filter { !it.isActive }.sortedWith(itemComparator)
+        val monthly = AmortizationCalculator.totalMonthlyAmortized(active, currency.fractionDigits)
+        val annual = AmortizationCalculator.annualEquivalent(monthly, currency.fractionDigits)
+
+        val today = LocalDate.now()
+        val renewalById = active.mapNotNull { item ->
+            AmortizationCalculator.renewalInfo(item, today)?.let { info -> item.id to info }
+        }.toMap()
 
         PeriodicUiState(
             preferences = prefs,
             currency = currency,
             categories = categories,
-            selectedTab = tab,
-            periodicActiveItems = periodicActive,
-            periodicPausedItems = periodicPaused,
-            periodicMonthlyTotal = periodicMonthly,
-            subscriptionActiveItems = subscriptionActive,
-            subscriptionPausedItems = subscriptionPaused,
-            subscriptionMonthlyTotal = subscriptionMonthly,
-            totalMonthlyRecurring = totalMonthly,
+            selectedCategoryId = effectiveCatId,
+            filterUncategorizedOnly = effectiveUncategorized,
+            isCategoryFiltered = isFiltered,
+            activeFilterLabel = filterLabel,
+            hasAnyItems = items.isNotEmpty(),
+            activeItems = active,
+            pausedItems = paused,
+            renewalById = renewalById,
+            totalMonthlyAmortized = monthly,
             totalAnnualized = annual
         )
     }.stateIn(
@@ -82,8 +112,19 @@ class PeriodicViewModel(
         initialValue = PeriodicUiState()
     )
 
-    fun selectTab(kind: PeriodicKind) {
-        selectedTab.value = kind
+    fun selectAllCategories() {
+        selectedCategoryId.value = null
+        filterUncategorizedOnly.value = false
+    }
+
+    fun selectUncategorizedFilter() {
+        selectedCategoryId.value = null
+        filterUncategorizedOnly.value = true
+    }
+
+    fun selectCategoryFilter(categoryId: Long) {
+        filterUncategorizedOnly.value = false
+        selectedCategoryId.value = if (selectedCategoryId.value == categoryId) null else categoryId
     }
 
     fun savePeriodicExpense(expense: PeriodicExpense) {
@@ -101,6 +142,12 @@ class PeriodicViewModel(
     fun deletePeriodicExpense(expense: PeriodicExpense) {
         viewModelScope.launch {
             repository.deletePeriodicExpense(expense.id)
+        }
+    }
+
+    fun restorePeriodicExpense(expense: PeriodicExpense) {
+        viewModelScope.launch {
+            repository.savePeriodicExpense(expense.copy(id = 0L))
         }
     }
 }

@@ -373,7 +373,7 @@ private fun ModeSelectionStep(
 
         ModeOptionCard(
             title = "Simple Mode (Cashflow)",
-            subtitle = "Zero-friction In & Out tracking. Log amount, note, and date alongside periodic amortized items.",
+            subtitle = "Zero-friction In & Out tracking. Log amount, note, and date alongside recurring amortized bills.",
             icon = Icons.Rounded.SwapHoriz,
             selected = selectedMode == ComplexityMode.SIMPLE,
             onClick = { onSelectMode(ComplexityMode.SIMPLE) }
@@ -381,7 +381,7 @@ private fun ModeSelectionStep(
 
         ModeOptionCard(
             title = "Detailed Mode (Categorized)",
-            subtitle = "Full breakdown across Home, Food, Transport, Supplements, and custom categories.",
+            subtitle = "Full breakdown across Home, Food, Transport, Supplements, Subscriptions, and custom categories.",
             icon = Icons.Rounded.Category,
             selected = selectedMode == ComplexityMode.DETAILED,
             onClick = { onSelectMode(ComplexityMode.DETAILED) }
@@ -488,7 +488,7 @@ private fun BudgetTargetStep(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Your monthly budget cap helps pace both one-off purchases and amortized periodic expenses.",
+                text = "Your monthly budget cap helps pace both one-off purchases and recurring amortized bills.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

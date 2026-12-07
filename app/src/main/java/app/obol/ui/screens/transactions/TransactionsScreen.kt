@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
@@ -59,6 +57,8 @@ import app.obol.domain.model.TransactionType
 import app.obol.ui.components.CurrencyText
 import app.obol.ui.components.EmptyStateCard
 import app.obol.ui.components.MonthSelectorBar
+import app.obol.ui.components.ObolIconBadge
+import app.obol.ui.components.ObolScreenHeader
 import app.obol.ui.components.TransactionSheet
 import app.obol.ui.icons.CategoryIcons
 import app.obol.ui.theme.LocalObolColors
@@ -100,11 +100,7 @@ fun TransactionsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    text = "Ledger",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
+                ObolScreenHeader(title = "Ledger")
             }
 
             item {
@@ -341,36 +337,31 @@ private fun DayGroupCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Surface(
-                                color = if (isIncome) {
+                            val icon = if (complexityMode == ComplexityMode.DETAILED && category != null) {
+                                CategoryIcons.resolve(category.iconKey)
+                            } else if (complexityMode == ComplexityMode.DETAILED) {
+                                Icons.AutoMirrored.Rounded.Label
+                            } else if (isIncome) {
+                                Icons.Rounded.ArrowDownward
+                            } else {
+                                Icons.Rounded.ArrowUpward
+                            }
+                            ObolIconBadge(
+                                icon = icon,
+                                containerColor = if (isIncome) {
                                     obolColors.incomeContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
-                                shape = if (complexityMode == ComplexityMode.DETAILED) {
-                                    RoundedCornerShape(12.dp)
+                                contentColor = if (isIncome) {
+                                    obolColors.income
                                 } else {
-                                    CircleShape
-                                }
-                            ) {
-                                val icon = if (complexityMode == ComplexityMode.DETAILED && category != null) {
-                                    CategoryIcons.resolve(category.iconKey)
-                                } else if (complexityMode == ComplexityMode.DETAILED) {
-                                    Icons.AutoMirrored.Rounded.Label
-                                } else if (isIncome) {
-                                    Icons.Rounded.ArrowDownward
-                                } else {
-                                    Icons.Rounded.ArrowUpward
-                                }
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (isIncome) obolColors.income else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .padding(9.dp)
-                                        .size(18.dp)
-                                )
-                            }
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                cornerRadius = 12.dp
+                            )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val title = tx.note.ifBlank {
                                     if (complexityMode == ComplexityMode.DETAILED) {

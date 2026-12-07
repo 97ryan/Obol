@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.obol.domain.model.Category
 import app.obol.domain.model.CategoryType
+import app.obol.ui.components.ObolIconBadge
 import app.obol.ui.components.SectionHeader
 import app.obol.ui.icons.CategoryIcons
 
@@ -167,7 +168,7 @@ fun CategoriesScreen(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Delete \"${category.name}\"?") },
             text = {
-                Text("Existing transactions and periodic items linked to this category will be moved to Uncategorized.")
+                Text("Existing transactions and recurring items linked to this category will be moved to Uncategorized.")
             },
             confirmButton = {
                 Button(
@@ -217,19 +218,11 @@ private fun CategoryRowCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = CategoryIcons.resolve(category.iconKey),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(10.dp)
-                            .size(20.dp)
-                    )
-                }
+                ObolIconBadge(
+                    icon = CategoryIcons.resolve(category.iconKey),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
                 Column {
                     Text(
                         text = category.name,

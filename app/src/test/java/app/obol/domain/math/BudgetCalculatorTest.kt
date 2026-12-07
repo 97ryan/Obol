@@ -4,7 +4,6 @@ import app.obol.domain.model.BudgetPaceStatus
 import app.obol.domain.model.Category
 import app.obol.domain.model.CategoryType
 import app.obol.domain.model.PeriodicExpense
-import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.RecurrenceUnit
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
@@ -25,7 +24,8 @@ class BudgetCalculatorTest {
         val today = LocalDate.of(2026, 6, 15) // 50.0% through month, 16 days remaining inclusive
         val categories = listOf(
             Category(id = 1L, name = "Food", iconKey = "restaurant", type = CategoryType.EXPENSE),
-            Category(id = 2L, name = "Health", iconKey = "favorite", type = CategoryType.EXPENSE)
+            Category(id = 2L, name = "Health", iconKey = "favorite", type = CategoryType.EXPENSE),
+            Category(id = 3L, name = "Subscriptions", iconKey = "subscriptions", type = CategoryType.EXPENSE)
         )
         val transactions = listOf(
             Transaction(
@@ -71,8 +71,7 @@ class BudgetCalculatorTest {
                 intervalUnit = RecurrenceUnit.MONTHS,
                 categoryId = 2L,
                 startDate = LocalDate.of(2026, 4, 1),
-                isActive = true,
-                kind = PeriodicKind.PERIODIC
+                isActive = true
             ),
             PeriodicExpense(
                 id = 11L,
@@ -80,10 +79,9 @@ class BudgetCalculatorTest {
                 totalCost = BigDecimal("11.99"),
                 intervalValue = BigDecimal("1"),
                 intervalUnit = RecurrenceUnit.MONTHS,
-                categoryId = 2L,
+                categoryId = 3L,
                 startDate = LocalDate.of(2026, 4, 1),
-                isActive = true,
-                kind = PeriodicKind.SUBSCRIPTION
+                isActive = true
             )
         )
 
@@ -99,10 +97,7 @@ class BudgetCalculatorTest {
 
         assertEquals(BigDecimal("250.00"), summary.oneOffExpenses)
         assertEquals(2, summary.oneOffExpenseCount)
-        assertEquals(BigDecimal("14.29"), summary.periodicOnlyExpenses)
-        assertEquals(BigDecimal("11.99"), summary.subscriptionExpenses)
-        assertEquals(1, summary.activePeriodicCount)
-        assertEquals(1, summary.activeSubscriptionCount)
+        assertEquals(2, summary.activePeriodicCount)
         assertEquals(BigDecimal("26.28"), summary.amortizedExpenses)
         assertEquals(BigDecimal("276.28"), summary.totalSpent)
         assertEquals(BigDecimal("723.72"), summary.remainingBudget)
@@ -110,7 +105,7 @@ class BudgetCalculatorTest {
         assertEquals(BigDecimal("2723.72"), summary.netCashflow)
         assertEquals(BudgetPaceStatus.ON_TRACK, summary.paceStatus)
 
-        assertEquals(3, summary.categoryBreakdowns.size)
+        assertEquals(4, summary.categoryBreakdowns.size)
         val uncategorized = summary.categoryBreakdowns.first { it.isUncategorized }
         assertEquals("Uncategorized", uncategorized.categoryName)
         assertEquals(BigDecimal("50.00"), uncategorized.oneOffAmount)
@@ -118,7 +113,11 @@ class BudgetCalculatorTest {
 
         val health = summary.categoryBreakdowns.first { it.categoryId == 2L }
         assertEquals(BigDecimal("0.00"), health.oneOffAmount)
-        assertEquals(BigDecimal("26.28"), health.amortizedAmount)
+        assertEquals(BigDecimal("14.29"), health.amortizedAmount)
+
+        val subs = summary.categoryBreakdowns.first { it.categoryId == 3L }
+        assertEquals("Subscriptions", subs.categoryName)
+        assertEquals(BigDecimal("11.99"), subs.amortizedAmount)
     }
 
     @Test
@@ -149,5 +148,116 @@ class BudgetCalculatorTest {
         assertEquals(BudgetPaceStatus.OVER_BUDGET, summary.paceStatus)
         assertEquals(BigDecimal("0.00"), summary.dailySafeSpend)
         assertTrue(summary.percentUsed > BigDecimal("100"))
+    }
+
+    @Test
+    fun `day 1 fixed recurring costs do not trigger false ahead-of-pace alarm`() {
+        val month = YearMonth.of(2026, 6)
+        val dayOne = LocalDate.of(2026, 6, 1)
+        val periodics = listOf(
+            PeriodicExpense(
+                id = 1L,
+                name = "Rent & Bills",
+                totalCost = BigDecimal("900.00"),
+                intervalValue = BigDecimal("1"),
+                intervalUnit = RecurrenceUnit.MONTHS,
+                startDate = LocalDate.of(2026, 1, 1),
+                isActive = true
+            )
+        )
+
+        val summary = BudgetCalculator.calculateMonthlySummary(
+            month = month,
+            today = dayOne,
+            budgetCap = BigDecimal("2000.00"),
+            transactions = emptyList(),
+            periodicExpenses = periodics,
+            categories = emptyList(),
+            currency = usd
+        )
+
+        assertEquals(BudgetPaceStatus.ON_TRACK, summary.paceStatus)
+        assertEquals(BigDecimal("900.00"), summary.projectedMonthEndSpend)
+    }
+
+    @Test
+    fun `high discretionary spending triggers AHEAD_OF_PACE and computes projectedMonthEndSpend`() {
+        val month = YearMonth.of(2026, 6) // 30 days
+        val today = LocalDate.of(2026, 6, 10) // elapsedDays = 10 (33.3% through month)
+        val periodics = listOf(
+            PeriodicExpense(
+                id = 1L,
+                name = "Internet",
+                totalCost = BigDecimal("100.00"),
+                intervalValue = BigDecimal("1"),
+                intervalUnit = RecurrenceUnit.MONTHS,
+                startDate = LocalDate.of(2026, 1, 1),
+                isActive = true
+            )
+        )
+        // Discretionary cap = 1000 - 100 = 900.
+        // Spending 600 one-off by day 10 = 66.7% of discretionary cap (> 33.3% + 5%) -> AHEAD_OF_PACE.
+        // Projected one-off = 600 * 30 / 10 = 1800; projected total = 100 + 1800 = 1900.00.
+        val transactions = listOf(
+            Transaction(
+                id = 1L,
+                amount = BigDecimal("600.00"),
+                type = TransactionType.EXPENSE,
+                date = LocalDate.of(2026, 6, 5)
+            )
+        )
+
+        val summary = BudgetCalculator.calculateMonthlySummary(
+            month = month,
+            today = today,
+            budgetCap = BigDecimal("1000.00"),
+            transactions = transactions,
+            periodicExpenses = periodics,
+            categories = emptyList(),
+            currency = usd
+        )
+
+        assertEquals(BudgetPaceStatus.AHEAD_OF_PACE, summary.paceStatus)
+        assertEquals(BigDecimal("1900.00"), summary.projectedMonthEndSpend)
+    }
+
+    @Test
+    fun `past month excludes recurring items started in later months`() {
+        val may = YearMonth.of(2026, 5)
+        val today = LocalDate.of(2026, 6, 15)
+        val periodics = listOf(
+            PeriodicExpense(
+                id = 1L,
+                name = "Started in June",
+                totalCost = BigDecimal("100.00"),
+                intervalValue = BigDecimal("1"),
+                intervalUnit = RecurrenceUnit.MONTHS,
+                startDate = LocalDate.of(2026, 6, 1),
+                isActive = true
+            ),
+            PeriodicExpense(
+                id = 2L,
+                name = "Started in April",
+                totalCost = BigDecimal("25.00"),
+                intervalValue = BigDecimal("1"),
+                intervalUnit = RecurrenceUnit.MONTHS,
+                startDate = LocalDate.of(2026, 4, 15),
+                isActive = true
+            )
+        )
+
+        val maySummary = BudgetCalculator.calculateMonthlySummary(
+            month = may,
+            today = today,
+            budgetCap = BigDecimal("1000.00"),
+            transactions = emptyList(),
+            periodicExpenses = periodics,
+            categories = emptyList(),
+            currency = usd
+        )
+
+        assertEquals(1, maySummary.activePeriodicCount)
+        assertEquals(BigDecimal("25.00"), maySummary.amortizedExpenses)
+        assertEquals(BigDecimal("25.00"), maySummary.projectedMonthEndSpend)
     }
 }

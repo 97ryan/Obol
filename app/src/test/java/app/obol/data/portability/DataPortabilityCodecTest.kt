@@ -4,7 +4,6 @@ import app.obol.domain.model.Category
 import app.obol.domain.model.CategoryType
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.PeriodicExpense
-import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.RecurrenceUnit
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
@@ -26,7 +25,8 @@ class DataPortabilityCodecTest {
 
     private val sampleCategories = listOf(
         Category(id = 1L, name = "Food", iconKey = "restaurant", type = CategoryType.EXPENSE, sortOrder = 1),
-        Category(id = 2L, name = "Health / Supplements", iconKey = "favorite", type = CategoryType.EXPENSE, sortOrder = 2)
+        Category(id = 2L, name = "Health / Supplements", iconKey = "favorite", type = CategoryType.EXPENSE, sortOrder = 2),
+        Category(id = 3L, name = "Subscriptions", iconKey = "subscriptions", type = CategoryType.EXPENSE, sortOrder = 3)
     )
 
     private val sampleTransactions = listOf(
@@ -61,7 +61,6 @@ class DataPortabilityCodecTest {
             startDate = LocalDate.of(2026, 5, 1),
             note = "Refill cycle",
             isActive = true,
-            kind = PeriodicKind.PERIODIC,
             createdAtEpochMillis = 1700000000002L
         ),
         PeriodicExpense(
@@ -70,11 +69,10 @@ class DataPortabilityCodecTest {
             totalCost = BigDecimal("2.99"),
             intervalValue = BigDecimal("1"),
             intervalUnit = RecurrenceUnit.MONTHS,
-            categoryId = 2L,
+            categoryId = 3L,
             startDate = LocalDate.of(2026, 5, 1),
             note = "Monthly plan",
             isActive = true,
-            kind = PeriodicKind.SUBSCRIPTION,
             createdAtEpochMillis = 1700000000003L
         )
     )
@@ -93,7 +91,7 @@ class DataPortabilityCodecTest {
         assertEquals(0, decoded.skippedRows)
         assertEquals("2500.00", decoded.preferences?.monthlyBudgetCap)
         assertEquals("CAD", decoded.preferences?.currencyCode)
-        assertEquals(2, decoded.categories.size)
+        assertEquals(3, decoded.categories.size)
         assertEquals(2, decoded.transactions.size)
         assertEquals(2, decoded.periodicExpenses.size)
 
@@ -104,8 +102,7 @@ class DataPortabilityCodecTest {
 
         assertEquals(BigDecimal("3.5"), decoded.periodicExpenses[0].intervalValue)
         assertEquals(RecurrenceUnit.MONTHS, decoded.periodicExpenses[0].intervalUnit)
-        assertEquals(PeriodicKind.PERIODIC, decoded.periodicExpenses[0].kind)
-        assertEquals(PeriodicKind.SUBSCRIPTION, decoded.periodicExpenses[1].kind)
+        assertEquals(3L, decoded.periodicExpenses[1].categoryId)
     }
 
     @Test
@@ -136,23 +133,48 @@ class DataPortabilityCodecTest {
         assertEquals(BigDecimal("3.5"), periodic.intervalValue)
         assertEquals(RecurrenceUnit.MONTHS, periodic.intervalUnit)
         assertEquals("Refill cycle", periodic.note)
-        assertEquals(PeriodicKind.PERIODIC, periodic.kind)
 
-        val subscription = decoded.periodicExpenses[1]
-        assertEquals("Cloud Storage", subscription.name)
-        assertEquals(PeriodicKind.SUBSCRIPTION, subscription.kind)
+        val subsCat = decoded.categories.first { it.name == "Subscriptions" }
+        assertEquals(subsCat.id, decoded.periodicExpenses[1].categoryId)
     }
 
     @Test
-    fun `legacy v1_0_0 CSV without kind column defaults safely to PERIODIC`() {
-        val legacyCsv = """
-            record_type,date,type,name_or_note,amount,category,interval_value,interval_unit,is_active,note
-            PERIODIC,2026-05-01,EXPENSE,Supplements,50.00,Health,3.5,MONTHS,true,Refill
+    fun `v1_1_0 JSON and CSV exports with extra kind field still import cleanly`() {
+        val v110Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAt": "2026-12-07T00:00:00Z",
+              "categories": [
+                {"id": 1, "name": "Subscriptions", "iconKey": "subscriptions", "type": "EXPENSE"}
+              ],
+              "transactions": [],
+              "periodicExpenses": [
+                {
+                  "id": 2,
+                  "name": "Music",
+                  "totalCost": "10.99",
+                  "intervalValue": "1",
+                  "intervalUnit": "MONTHS",
+                  "categoryId": 1,
+                  "startDate": "2026-12-01",
+                  "isActive": true,
+                  "kind": "SUBSCRIPTION"
+                }
+              ]
+            }
         """.trimIndent()
+        val decodedJson = DataPortabilityCodec.decodeJson(v110Json)
+        assertEquals(0, decodedJson.skippedRows)
+        assertEquals(1, decodedJson.periodicExpenses.size)
+        assertEquals(1L, decodedJson.periodicExpenses[0].categoryId)
 
-        val decoded = DataPortabilityCodec.decodeCsv(legacyCsv)
-        assertEquals(0, decoded.skippedRows)
-        assertEquals(1, decoded.periodicExpenses.size)
-        assertEquals(PeriodicKind.PERIODIC, decoded.periodicExpenses[0].kind)
+        val v110Csv = """
+            record_type,date,type,name_or_note,amount,category,interval_value,interval_unit,is_active,note,kind
+            PERIODIC,2026-12-01,EXPENSE,Music,10.99,Subscriptions,1,MONTHS,true,,SUBSCRIPTION
+        """.trimIndent()
+        val decodedCsv = DataPortabilityCodec.decodeCsv(v110Csv)
+        assertEquals(0, decodedCsv.skippedRows)
+        assertEquals(1, decodedCsv.periodicExpenses.size)
+        assertEquals("Music", decodedCsv.periodicExpenses[0].name)
     }
 }

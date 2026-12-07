@@ -1,0 +1,4 @@
+* Made Subscriptions a built-in category tag with category filters on the Recurring screen.
+* Updated Simple Mode Overview to display active recurring bills in Activity This Month.
+* Smarter discretionary pace (no Day-1 false alarms), month-end spend projections, and start-date-aware history.
+* Added next-renewal countdowns, quick-cycle presets, auto-focused amount entry, synced Overview/Ledger months, Undo on all deletes, and unified Recurring UI polish.

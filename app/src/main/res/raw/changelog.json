@@ -1,11 +1,22 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-12-07",
+    "title": "Smarter Pacing, Unified Recurring & Polish",
+    "highlights": [
+      "Made Subscriptions a built-in expense category tag and added category filter chips directly on the Recurring screen.",
+      "Updated Simple Mode Overview to show active recurring bills under Activity This Month.",
+      "Smarter budgeting: discretionary pace ignores fixed recurring bills on Day 1, hero card shows projected month-end spend, and past months respect recurring start dates.",
+      "Added upcoming renewal countdown badges on recurring cards plus one-tap quick-cycle presets and auto-focused amount entry.",
+      "Synced selected month between Overview and Ledger, added Undo snackbars on all deletes, unified Recurring terminology and squircle icon badges, and polished FAB/chevron motion."
+    ]
+  },
+  {
     "version": "1.1.0",
     "date": "2026-12-07",
-    "title": "Subscriptions Tab, Smoother Transitions & Clearer Cashflow",
+    "title": "Smoother Transitions & Clearer Cashflow",
     "highlights": [
-      "Added a dedicated Subscriptions tab inside Recurring alongside Periodic amortized purchases, with monthly/yearly/quarterly/weekly billing presets.",
-      "Reorganized the Monthly Breakdown card to clearly separate One-Time Expenses from Recurring Costs (Subscriptions and Periodic Amortized).",
+      "Reorganized the Monthly Breakdown card to clearly separate One-Time Expenses from Recurring Costs.",
       "Added smooth animated color transitions across Light, Dark, System, AMOLED Pure Black, and Accent Palette changes.",
       "Added spring-driven bottom navigation bar animations, tactile haptic feedback, and directional screen transitions.",
       "Prevented navigating into future months or selecting future dates in the transaction ledger."

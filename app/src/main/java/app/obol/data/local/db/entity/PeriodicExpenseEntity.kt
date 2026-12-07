@@ -1,11 +1,9 @@
 package app.obol.data.local.db.entity
 
-import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import app.obol.domain.model.PeriodicKind
 import app.obol.domain.model.RecurrenceUnit
 import java.math.BigDecimal
 
@@ -34,7 +32,5 @@ data class PeriodicExpenseEntity(
     val startDateEpochDay: Long,
     val note: String,
     val isActive: Boolean,
-    @ColumnInfo(defaultValue = "'PERIODIC'")
-    val kind: PeriodicKind = PeriodicKind.PERIODIC,
     val createdAtEpochMillis: Long
 )
