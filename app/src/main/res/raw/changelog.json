@@ -1,0 +1,14 @@
+[
+  {
+    "version": "1.0.0",
+    "date": "2026-12-07",
+    "title": "Initial Release — Calm, Private Budgeting",
+    "highlights": [
+      "Monthly Budget Target with remaining balance, spending pace indicator, and tabular currency alignment.",
+      "Dual Complexity Modes: switch seamlessly between Simple (Cashflow In/Out) and Detailed (Categorized) views without ever losing data.",
+      "Intelligent Periodic Expense Amortization: divide non-monthly purchases across decimal months, weeks, days, or years and automatically integrate them into your monthly burn rate without double-counting.",
+      "Material You dynamic theming, 5 curated minimalist accent palettes, Light/Dark/System themes, and optional AMOLED Pure Black mode.",
+      "100% offline Room + DataStore local storage with zero internet permission and full JSON/CSV export and import."
+    ]
+  }
+]

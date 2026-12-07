@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer hammered coin rim (radius 28 centered at 54,54; safely inside 21..87) -->
+    <path
+        android:fillColor="#D4CEBC"
+        android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z" />
+
+    <!-- Primary silver-alabaster obol coin face -->
+    <path
+        android:fillColor="#F2EFE4"
+        android:pathData="M54,28.5 A25.5,25.5 0 1,1 53.99,28.5 Z" />
+
+    <!-- Archaic inner coin incuse ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,31.5 A22.5,22.5 0 1,1 53.99,31.5 Z"
+        android:strokeColor="#A7A18E"
+        android:strokeWidth="1.2" />
+
+    <!-- Minimalist geometric Athenian Owl silhouette -->
+    <path
+        android:fillColor="#1C231F"
+        android:pathData="M44.5,39 L49,41.6 Q54,40.4 59,41.6 L63.5,39 L63.5,45.6 Q67,50.8 66,57.8 Q64.4,65.2 54,71.2 Q43.6,65.2 42,57.8 Q41,50.8 44.5,45.6 Z" />
+
+    <!-- Owl eyes (coin-face cutouts + crisp pupils) -->
+    <path
+        android:fillColor="#F2EFE4"
+        android:pathData="M48.8,43.6 A3.2,3.2 0 1,1 48.79,43.6 Z" />
+    <path
+        android:fillColor="#F2EFE4"
+        android:pathData="M59.2,43.6 A3.2,3.2 0 1,1 59.19,43.6 Z" />
+    <path
+        android:fillColor="#1C231F"
+        android:pathData="M48.8,45.4 A1.4,1.4 0 1,1 48.79,45.4 Z" />
+    <path
+        android:fillColor="#1C231F"
+        android:pathData="M59.2,45.4 A1.4,1.4 0 1,1 59.19,45.4 Z" />
+
+    <!-- Geometric beak -->
+    <path
+        android:fillColor="#F2EFE4"
+        android:pathData="M52.3,49.2 L55.7,49.2 L54,53.4 Z" />
+
+    <!-- Folded wing contour lines -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M45.5,54.5 Q47.4,61.2 52.3,65.6"
+        android:strokeColor="#F2EFE4"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M62.5,54.5 Q60.6,61.2 55.7,65.6"
+        android:strokeColor="#F2EFE4"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4" />
+</vector>

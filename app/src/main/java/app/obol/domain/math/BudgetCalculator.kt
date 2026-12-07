@@ -1,0 +1,179 @@
+package app.obol.domain.math
+
+import app.obol.domain.model.BudgetPaceStatus
+import app.obol.domain.model.Category
+import app.obol.domain.model.CategorySpending
+import app.obol.domain.model.CurrencySpec
+import app.obol.domain.model.MonthlyBudgetSummary
+import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.Transaction
+import app.obol.domain.model.TransactionType
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.YearMonth
+
+object BudgetCalculator {
+
+    private val HUNDRED = BigDecimal("100")
+    private val NEAR_LIMIT_THRESHOLD = BigDecimal("85")
+    private val PACE_TOLERANCE = BigDecimal("5")
+    private val MC = MathContext.DECIMAL128
+
+    fun calculateMonthlySummary(
+        month: YearMonth,
+        today: LocalDate,
+        budgetCap: BigDecimal,
+        transactions: List<Transaction>,
+        periodicExpenses: List<PeriodicExpense>,
+        categories: List<Category>,
+        currency: CurrencySpec
+    ): MonthlyBudgetSummary {
+        val scale = currency.fractionDigits
+        val zero = BigDecimal.ZERO.setScale(scale, RoundingMode.HALF_UP)
+
+        val monthTransactions = transactions.filter { YearMonth.from(it.date) == month }
+        val expenseTransactions = monthTransactions.filter { it.type == TransactionType.EXPENSE }
+        val incomeTransactions = monthTransactions.filter { it.type == TransactionType.INCOME }
+
+        val oneOffExpenses = expenseTransactions.fold(zero) { acc, tx ->
+            acc.add(tx.amount.setScale(scale, RoundingMode.HALF_UP))
+        }
+        val totalIncome = incomeTransactions.fold(zero) { acc, tx ->
+            acc.add(tx.amount.setScale(scale, RoundingMode.HALF_UP))
+        }
+        val activePeriodic = periodicExpenses.filter { it.isActive }
+        val amortizedExpenses = AmortizationCalculator.totalMonthlyAmortized(activePeriodic, scale)
+
+        val totalSpent = oneOffExpenses.add(amortizedExpenses)
+        val normalizedCap = budgetCap.max(BigDecimal.ZERO).setScale(scale, RoundingMode.HALF_UP)
+        val remainingBudget = normalizedCap.subtract(totalSpent)
+        val netCashflow = totalIncome.subtract(totalSpent)
+
+        val percentUsed = ratioPercent(totalSpent, normalizedCap)
+        val oneOffPercent = ratioPercent(oneOffExpenses, normalizedCap)
+        val amortizedPercent = ratioPercent(amortizedExpenses, normalizedCap)
+
+        val daysInMonth = month.lengthOfMonth()
+        val elapsedDays = when {
+            YearMonth.from(today) > month -> daysInMonth
+            YearMonth.from(today) < month -> 0
+            else -> today.dayOfMonth.coerceIn(1, daysInMonth)
+        }
+        val pacePercentOfMonth = if (daysInMonth > 0) {
+            BigDecimal(elapsedDays)
+                .multiply(HUNDRED, MC)
+                .divide(BigDecimal(daysInMonth), 1, RoundingMode.HALF_UP)
+        } else {
+            BigDecimal.ZERO
+        }
+
+        val paceStatus = when {
+            normalizedCap <= BigDecimal.ZERO -> BudgetPaceStatus.NO_BUDGET_SET
+            totalSpent > normalizedCap -> BudgetPaceStatus.OVER_BUDGET
+            percentUsed >= NEAR_LIMIT_THRESHOLD -> BudgetPaceStatus.NEAR_LIMIT
+            YearMonth.from(today) == month && percentUsed > pacePercentOfMonth.add(PACE_TOLERANCE) ->
+                BudgetPaceStatus.AHEAD_OF_PACE
+            else -> BudgetPaceStatus.ON_TRACK
+        }
+
+        val remainingDaysInclusive = when {
+            YearMonth.from(today) > month -> 0
+            YearMonth.from(today) < month -> daysInMonth
+            else -> (daysInMonth - today.dayOfMonth + 1).coerceAtLeast(1)
+        }
+        val dailySafeSpend = if (remainingDaysInclusive <= 0 || remainingBudget <= BigDecimal.ZERO) {
+            zero
+        } else {
+            remainingBudget
+                .divide(BigDecimal(remainingDaysInclusive), MC)
+                .setScale(scale, RoundingMode.HALF_UP)
+        }
+
+        val categoryBreakdowns = buildCategoryBreakdowns(
+            expenseTransactions = expenseTransactions,
+            activePeriodic = activePeriodic,
+            categories = categories,
+            totalSpent = totalSpent,
+            scale = scale
+        )
+
+        return MonthlyBudgetSummary(
+            month = month,
+            budgetCap = normalizedCap,
+            oneOffExpenses = oneOffExpenses,
+            amortizedExpenses = amortizedExpenses,
+            totalSpent = totalSpent,
+            totalIncome = totalIncome,
+            remainingBudget = remainingBudget,
+            percentUsed = percentUsed,
+            oneOffPercentOfBudget = oneOffPercent,
+            amortizedPercentOfBudget = amortizedPercent,
+            pacePercentOfMonth = pacePercentOfMonth,
+            paceStatus = paceStatus,
+            dailySafeSpend = dailySafeSpend,
+            netCashflow = netCashflow,
+            categoryBreakdowns = categoryBreakdowns
+        )
+    }
+
+    private fun buildCategoryBreakdowns(
+        expenseTransactions: List<Transaction>,
+        activePeriodic: List<PeriodicExpense>,
+        categories: List<Category>,
+        totalSpent: BigDecimal,
+        scale: Int
+    ): List<CategorySpending> {
+        val zero = BigDecimal.ZERO.setScale(scale, RoundingMode.HALF_UP)
+        val categoryMap = categories.associateBy { it.id }
+
+        // Group any transaction/periodic item whose categoryId is null or missing into Uncategorized (null key)
+        fun resolvedCategoryId(rawId: Long?): Long? {
+            return if (rawId != null && categoryMap.containsKey(rawId)) rawId else null
+        }
+
+        val txByCat = expenseTransactions.groupBy { resolvedCategoryId(it.categoryId) }
+        val periodicByCat = activePeriodic.groupBy { resolvedCategoryId(it.categoryId) }
+        val allKeys = (txByCat.keys + periodicByCat.keys).distinct()
+
+        return allKeys.map { catId ->
+            val cat = catId?.let { categoryMap[it] }
+            val txs = txByCat[catId].orEmpty().sortedByDescending { it.date }
+            val periodics = periodicByCat[catId].orEmpty().sortedBy { it.name.lowercase() }
+
+            val oneOff = txs.fold(zero) { acc, tx ->
+                acc.add(tx.amount.setScale(scale, RoundingMode.HALF_UP))
+            }
+            val amortized = AmortizationCalculator.totalMonthlyAmortized(periodics, scale)
+            val total = oneOff.add(amortized)
+            val share = ratioPercent(total, totalSpent)
+
+            CategorySpending(
+                categoryId = cat?.id,
+                categoryName = cat?.name ?: "Uncategorized",
+                iconKey = cat?.iconKey ?: "label",
+                isUncategorized = cat == null,
+                oneOffAmount = oneOff,
+                amortizedAmount = amortized,
+                totalAmount = total,
+                shareOfSpendingPercent = share,
+                transactions = txs,
+                periodicItems = periodics
+            )
+        }.sortedWith(
+            compareByDescending<CategorySpending> { it.totalAmount }
+                .thenBy { it.isUncategorized }
+                .thenBy { it.categoryName.lowercase() }
+        )
+    }
+
+    private fun ratioPercent(numerator: BigDecimal, denominator: BigDecimal): BigDecimal {
+        if (denominator <= BigDecimal.ZERO || numerator <= BigDecimal.ZERO) {
+            return BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP)
+        }
+        return numerator
+            .multiply(HUNDRED, MC)
+            .divide(denominator, 1, RoundingMode.HALF_UP)
+    }
+}

@@ -1,0 +1,5 @@
+* Initial v1.0.0 release of Obol.
+* Monthly budget target with remaining balance and pace indicators.
+* Simple (Cashflow) and Detailed (Categorized) modes with seamless data continuity.
+* Intelligent Periodic Expense Amortization supporting decimal months, weeks, days, and years.
+* Material You dynamic color, 5 curated palettes, AMOLED Pure Black mode, and local JSON/CSV export & import.

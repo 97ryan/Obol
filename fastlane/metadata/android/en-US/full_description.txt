@@ -1,0 +1,9 @@
+Obol is a clean, offline-first personal budgeting app licensed under GPLv3 and built with Material You.
+
+Key Features:
+* 100% Offline & Private: No internet permission, zero analytics, zero trackers. All financial records remain on your device.
+* Monthly Budget Target: Track your monthly spending cap, remaining budget, and daily pace with clear tabular numerals.
+* Dual Complexity Modes: Switch seamlessly between Simple Mode (cashflow In/Out) and Detailed Mode (categorized breakdown) without losing any data.
+* Intelligent Periodic Expense Amortization: Enter non-monthly purchases (e.g. $50 every 3.5 months or $120 every 6 months) and automatically factor their true monthly equivalent into your budget without double-counting.
+* Material You & Themes: Dynamic wallpaper colors on Android 12+, curated minimalist accent palettes, Light/Dark/System modes, and AMOLED Pure Black.
+* Data Portability: Export and import your complete budget and ledger in JSON or CSV anytime.
