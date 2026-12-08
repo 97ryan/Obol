@@ -55,6 +55,8 @@ import app.obol.domain.model.CategoryType
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicMonthImpact
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.RenewalInfo
 import app.obol.ui.components.CurrencyText
 import app.obol.ui.components.EmptyStateCard
@@ -83,6 +85,7 @@ fun PeriodicScreen(
     var showNewSheet by remember { mutableStateOf(false) }
 
     val categoryMap = remember(state.categories) { state.categories.associateBy { it.id } }
+    val billingMode = state.preferences.recurringBillingMode
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -114,6 +117,7 @@ fun PeriodicScreen(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val isBilledOnly = billingMode == RecurringBillingMode.BILLED_MONTHS_ONLY
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -124,10 +128,13 @@ fun PeriodicScreen(
                                 tint = obolColors.onAmortizedContainer
                             )
                             Text(
-                                text = if (state.isCategoryFiltered && state.activeFilterLabel != null) {
-                                    "${state.activeFilterLabel} · Monthly Burn"
-                                } else {
-                                    "Monthly Recurring Burn"
+                                text = when {
+                                    isBilledOnly && state.isCategoryFiltered && state.activeFilterLabel != null ->
+                                        "${state.activeFilterLabel} · Due This Month"
+                                    isBilledOnly -> "Recurring · Due This Month"
+                                    state.isCategoryFiltered && state.activeFilterLabel != null ->
+                                        "${state.activeFilterLabel} · Monthly Burn"
+                                    else -> "Monthly Recurring Burn"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = obolColors.onAmortizedContainer
@@ -138,20 +145,24 @@ fun PeriodicScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             CurrencyText(
-                                amount = state.totalMonthlyAmortized,
+                                amount = if (isBilledOnly) state.dueThisMonthTotal else state.totalMonthlyAmortized,
                                 currency = state.currency,
                                 style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = obolColors.onAmortizedContainer
                             )
                             Text(
-                                text = "/ month",
+                                text = if (isBilledOnly) "this month" else "/ month",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = obolColors.onAmortizedContainer.copy(alpha = 0.8f),
                                 modifier = Modifier.padding(bottom = 5.dp)
                             )
                         }
                         Text(
-                            text = "${CurrencyFormatter.format(state.totalAnnualized, state.currency)}/year · Factored automatically into your monthly budget without double-counting lump-sum purchases.",
+                            text = if (isBilledOnly) {
+                                "${CurrencyFormatter.format(state.totalAnnualized, state.currency)}/year · avg ${CurrencyFormatter.format(state.totalMonthlyAmortized, state.currency)}/mo · Only billed months hit your budget (undated items auto-smooth)."
+                            } else {
+                                "${CurrencyFormatter.format(state.totalAnnualized, state.currency)}/year · Factored evenly into every monthly budget without double-counting lump-sum purchases."
+                            },
                             style = MaterialTheme.typography.bodySmall.tabularNumerals(),
                             color = obolColors.onAmortizedContainer.copy(alpha = 0.85f)
                         )
@@ -219,8 +230,8 @@ fun PeriodicScreen(
                     } else {
                         EmptyStateCard(
                             icon = Icons.Rounded.AutoMode,
-                            title = "Smooth out recurring & non-monthly costs",
-                            subtitle = "Track subscriptions, supplements every 3.5 months, car maintenance every 6 months, or annual renewals. Tag them with any category like Subscriptions.",
+                            title = "Track subscriptions & recurring bills",
+                            subtitle = "Add monthly plans, annual renewals, or irregular cycles like 3.5 months—only billed months hit your budget by default (or spread evenly in Settings).",
                             actionLabel = "Add Recurring Expense",
                             onAction = { showNewSheet = true }
                         )
@@ -236,8 +247,10 @@ fun PeriodicScreen(
                             expense = item,
                             currency = state.currency,
                             complexityMode = state.preferences.complexityMode,
+                            billingMode = billingMode,
                             category = item.categoryId?.let { categoryMap[it] },
                             renewalInfo = state.renewalById[item.id],
+                            currentMonthImpact = state.currentMonthImpactById[item.id],
                             onToggleActive = { active -> viewModel.toggleActive(item, active) },
                             onClick = { editingExpense = item },
                             modifier = Modifier.animateItem()
@@ -254,8 +267,10 @@ fun PeriodicScreen(
                             expense = item,
                             currency = state.currency,
                             complexityMode = state.preferences.complexityMode,
+                            billingMode = billingMode,
                             category = item.categoryId?.let { categoryMap[it] },
                             renewalInfo = null,
+                            currentMonthImpact = null,
                             onToggleActive = { active -> viewModel.toggleActive(item, active) },
                             onClick = { editingExpense = item },
                             modifier = Modifier.animateItem()
@@ -272,6 +287,7 @@ fun PeriodicScreen(
             currency = state.currency,
             complexityMode = state.preferences.complexityMode,
             categories = state.categories,
+            recurringBillingMode = billingMode,
             onSave = { item ->
                 viewModel.savePeriodicExpense(item)
                 showNewSheet = false
@@ -307,8 +323,10 @@ private fun PeriodicExpenseCard(
     expense: PeriodicExpense,
     currency: CurrencySpec,
     complexityMode: ComplexityMode,
+    billingMode: RecurringBillingMode,
     category: Category?,
     renewalInfo: RenewalInfo?,
+    currentMonthImpact: PeriodicMonthImpact?,
     onToggleActive: (Boolean) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -317,7 +335,13 @@ private fun PeriodicExpenseCard(
     val monthlyCost = remember(expense, currency) {
         AmortizationCalculator.monthlyEquivalent(expense, currency.fractionDigits)
     }
-    val cycleText = remember(expense, currency) {
+    val isExactMonthly = remember(expense) {
+        AmortizationCalculator.isExactMonthlyCycle(expense)
+    }
+    val isUndatedNonMonthly = expense.startDate == null && !isExactMonthly
+    val isBilledMode = billingMode == RecurringBillingMode.BILLED_MONTHS_ONLY
+
+    val cycleText = remember(expense, currency, isExactMonthly, isBilledMode, monthlyCost) {
         val total = CurrencyFormatter.format(expense.totalCost, currency)
         val intervalStr = CurrencyFormatter.formatCompactNumber(expense.intervalValue, 2)
         val unitLabel = if (expense.intervalValue.compareTo(BigDecimal.ONE) == 0) {
@@ -325,8 +349,25 @@ private fun PeriodicExpenseCard(
         } else {
             expense.intervalUnit.labelPlural
         }
-        "$total every $intervalStr $unitLabel"
+        if (isBilledMode && !isExactMonthly) {
+            "$total every $intervalStr $unitLabel · avg ${CurrencyFormatter.format(monthlyCost, currency)}/mo"
+        } else {
+            "$total every $intervalStr $unitLabel"
+        }
     }
+
+    val displayAmount = when {
+        !isBilledMode -> monthlyCost
+        isExactMonthly -> expense.totalCost
+        isUndatedNonMonthly -> monthlyCost
+        else -> expense.totalCost
+    }
+    val displaySubLabel = when {
+        !isBilledMode || isExactMonthly || isUndatedNonMonthly -> "/ month"
+        expense.isActive && currentMonthImpact != null -> "due this mo"
+        else -> "per bill"
+    }
+    val dueThisMonthActive = isBilledMode && expense.isActive && currentMonthImpact != null && !isUndatedNonMonthly
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -381,7 +422,8 @@ private fun PeriodicExpenseCard(
                     )
                     val showCategory = complexityMode == ComplexityMode.DETAILED
                     val activeRenewal = renewalInfo?.takeIf { expense.isActive }
-                    if (showCategory || activeRenewal != null) {
+                    val showUndatedTag = isBilledMode && expense.isActive && isUndatedNonMonthly
+                    if (showCategory || activeRenewal != null || showUndatedTag) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -394,7 +436,19 @@ private fun PeriodicExpenseCard(
                                     modifier = Modifier.align(Alignment.CenterVertically)
                                 )
                             }
-                            if (activeRenewal != null) {
+                            if (showUndatedTag) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "No date · smoothed",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else if (activeRenewal != null) {
                                 val dueSoon = !activeRenewal.isFutureStart && activeRenewal.daysUntil <= 7L
                                 Surface(
                                     color = if (dueSoon) {
@@ -429,15 +483,20 @@ private fun PeriodicExpenseCard(
             ) {
                 Column(horizontalAlignment = Alignment.End) {
                     CurrencyText(
-                        amount = monthlyCost,
+                        amount = displayAmount,
                         currency = currency,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = if (expense.isActive) obolColors.amortized else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "/ month",
+                        text = displaySubLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (dueThisMonthActive) {
+                            obolColors.amortized
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = if (dueThisMonthActive) FontWeight.SemiBold else FontWeight.Medium
                     )
                 }
                 Switch(

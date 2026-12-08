@@ -18,7 +18,7 @@ import app.obol.data.local.db.entity.TransactionEntity
         TransactionEntity::class,
         PeriodicExpenseEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(ObolTypeConverters::class)
@@ -72,6 +72,45 @@ abstract class ObolDatabase : RoomDatabase() {
                         `intervalUnit` TEXT NOT NULL,
                         `categoryId` INTEGER,
                         `startDateEpochDay` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAtEpochMillis` INTEGER NOT NULL,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `periodic_expenses_new` (
+                        `id`, `name`, `totalCost`, `intervalValue`, `intervalUnit`,
+                        `categoryId`, `startDateEpochDay`, `note`, `isActive`, `createdAtEpochMillis`
+                    )
+                    SELECT
+                        `id`, `name`, `totalCost`, `intervalValue`, `intervalUnit`,
+                        `categoryId`, `startDateEpochDay`, `note`, `isActive`, `createdAtEpochMillis`
+                    FROM `periodic_expenses`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `periodic_expenses`")
+                db.execSQL("ALTER TABLE `periodic_expenses_new` RENAME TO `periodic_expenses`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_periodic_expenses_categoryId` ON `periodic_expenses` (`categoryId`)"
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `periodic_expenses_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `totalCost` TEXT NOT NULL,
+                        `intervalValue` TEXT NOT NULL,
+                        `intervalUnit` TEXT NOT NULL,
+                        `categoryId` INTEGER,
+                        `startDateEpochDay` INTEGER,
                         `note` TEXT NOT NULL,
                         `isActive` INTEGER NOT NULL,
                         `createdAtEpochMillis` INTEGER NOT NULL,

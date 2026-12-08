@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -63,6 +64,7 @@ import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.PeriodicExpense
 import app.obol.domain.model.RecurrenceUnit
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.ui.icons.CategoryIcons
 import app.obol.ui.theme.LocalObolColors
 import app.obol.ui.theme.tabularNumerals
@@ -80,6 +82,7 @@ fun PeriodicExpenseSheet(
     currency: CurrencySpec,
     complexityMode: ComplexityMode,
     categories: List<Category>,
+    recurringBillingMode: RecurringBillingMode = RecurringBillingMode.BILLED_MONTHS_ONLY,
     onSave: (PeriodicExpense) -> Unit,
     onDelete: ((PeriodicExpense) -> Unit)? = null,
     onDismiss: () -> Unit
@@ -110,7 +113,7 @@ fun PeriodicExpenseSheet(
         mutableStateOf(initialExpense?.categoryId)
     }
     var startDate by remember(initialExpense) {
-        mutableStateOf(initialExpense?.startDate ?: LocalDate.now())
+        mutableStateOf<LocalDate?>(initialExpense?.startDate)
     }
     var isActive by remember(initialExpense) {
         mutableStateOf(initialExpense?.isActive ?: true)
@@ -127,19 +130,24 @@ fun PeriodicExpenseSheet(
     val parsedCost = remember(costInput) { CurrencyFormatter.parseDecimalInput(costInput) }
     val parsedInterval = remember(intervalInput) { CurrencyFormatter.parseDecimalInput(intervalInput) }
 
-    val liveMonthly = remember(parsedCost, parsedInterval, intervalUnit, currency) {
+    val draftExpense = remember(parsedCost, parsedInterval, intervalUnit, startDate) {
         if (parsedCost != null && parsedCost > BigDecimal.ZERO &&
             parsedInterval != null && parsedInterval > BigDecimal.ZERO
         ) {
-            AmortizationCalculator.monthlyEquivalent(
+            PeriodicExpense(
+                name = "",
                 totalCost = parsedCost,
                 intervalValue = parsedInterval,
-                unit = intervalUnit,
-                scale = currency.fractionDigits
+                intervalUnit = intervalUnit,
+                startDate = startDate
             )
         } else {
             null
         }
+    }
+
+    val liveMonthly = remember(draftExpense, currency) {
+        draftExpense?.let { AmortizationCalculator.monthlyEquivalent(it, currency.fractionDigits) }
     }
 
     val liveMonthsEquivalent = remember(parsedInterval, intervalUnit) {
@@ -150,21 +158,12 @@ fun PeriodicExpenseSheet(
         }
     }
 
-    val liveRenewal = remember(parsedInterval, intervalUnit, startDate) {
-        if (parsedInterval != null && parsedInterval > BigDecimal.ZERO) {
-            AmortizationCalculator.renewalInfo(
-                PeriodicExpense(
-                    name = "",
-                    totalCost = BigDecimal.ONE,
-                    intervalValue = parsedInterval,
-                    intervalUnit = intervalUnit,
-                    startDate = startDate
-                ),
-                today = LocalDate.now()
-            )
-        } else {
-            null
-        }
+    val liveRenewal = remember(draftExpense) {
+        draftExpense?.let { AmortizationCalculator.renewalInfo(it, LocalDate.now()) }
+    }
+
+    val upcomingChargeMonths = remember(draftExpense) {
+        draftExpense?.let { AmortizationCalculator.upcomingBillingDates(it, LocalDate.now(), count = 2) }.orEmpty()
     }
 
     val expenseCategories = remember(categories, selectedCategoryId) {
@@ -175,6 +174,7 @@ fun PeriodicExpenseSheet(
     }
 
     val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()) }
+    val monthYearFormatter = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -331,13 +331,130 @@ fun PeriodicExpenseSheet(
                 }
             }
 
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Billing / renewal date (optional)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val activeDate = startDate
+                    if (activeDate == null) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { showDatePicker = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Set date") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { startDate = LocalDate.now() },
+                            label = { Text("Today") }
+                        )
+                    } else {
+                        FilterChip(
+                            selected = true,
+                            onClick = { showDatePicker = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(activeDate.format(dateFormatter)) }
+                        )
+                        IconButton(onClick = { startDate = null }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear date",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             AnimatedVisibility(
-                visible = liveMonthly != null,
+                visible = draftExpense != null && liveMonthly != null && liveMonthsEquivalent != null,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
-                if (liveMonthly != null && liveMonthsEquivalent != null) {
+                if (draftExpense != null && liveMonthly != null && liveMonthsEquivalent != null) {
                     val annual = AmortizationCalculator.annualEquivalent(liveMonthly, currency.fractionDigits)
+                    val isExactMonthly = AmortizationCalculator.isExactMonthlyCycle(draftExpense)
+                    val isBilledOnly = recurringBillingMode == RecurringBillingMode.BILLED_MONTHS_ONLY
+
+                    val previewTitle: String
+                    val previewSubtitle: String
+                    val previewDetail: String?
+                    val previewValue: String
+                    val previewValueCaption: String?
+
+                    if (isBilledOnly) {
+                        when {
+                            isExactMonthly -> {
+                                previewTitle = "Monthly bill"
+                                previewSubtitle = "${CurrencyFormatter.format(annual, currency)}/yr · Hits every month"
+                                previewDetail = liveRenewal?.let { renewal ->
+                                    if (renewal.isFutureStart) {
+                                        "Starts ${renewal.nextDate.format(dateFormatter)}"
+                                    } else {
+                                        "Next renewal: ${renewal.nextDate.format(dateFormatter)}"
+                                    }
+                                }
+                                previewValue = "${CurrencyFormatter.format(draftExpense.totalCost, currency)}/mo"
+                                previewValueCaption = null
+                            }
+                            startDate != null -> {
+                                previewTitle = "Billed months only"
+                                previewSubtitle = "Avg ${CurrencyFormatter.format(liveMonthly, currency)}/mo (${CurrencyFormatter.format(annual, currency)}/yr)"
+                                previewDetail = if (upcomingChargeMonths.isNotEmpty()) {
+                                    "Charges in ${upcomingChargeMonths.joinToString(", ") { it.format(monthYearFormatter) }}"
+                                } else {
+                                    null
+                                }
+                                previewValue = CurrencyFormatter.format(draftExpense.totalCost, currency)
+                                previewValueCaption = "per bill"
+                            }
+                            else -> {
+                                previewTitle = "No date · auto-smoothed"
+                                previewSubtitle = "${CurrencyFormatter.format(annual, currency)}/yr · Set a date to bill only on renewal months"
+                                previewDetail = null
+                                previewValue = "${CurrencyFormatter.format(liveMonthly, currency)}/mo"
+                                previewValueCaption = null
+                            }
+                        }
+                    } else {
+                        previewTitle = "Monthly equivalent"
+                        previewSubtitle = if (intervalUnit == RecurrenceUnit.DAYS || intervalUnit == RecurrenceUnit.WEEKS) {
+                            val eqMonths = CurrencyFormatter.formatCompactNumber(liveMonthsEquivalent, 2)
+                            "≈ $eqMonths mo (${CurrencyFormatter.format(annual, currency)}/yr)"
+                        } else {
+                            "${CurrencyFormatter.format(annual, currency)}/yr"
+                        }
+                        previewDetail = liveRenewal?.let { renewal ->
+                            if (renewal.isFutureStart) {
+                                "Starts ${renewal.nextDate.format(dateFormatter)}"
+                            } else {
+                                "Next renewal: ${renewal.nextDate.format(dateFormatter)}"
+                            }
+                        }
+                        previewValue = "${CurrencyFormatter.format(liveMonthly, currency)}/mo"
+                        previewValueCaption = null
+                    }
+
                     Surface(
                         color = obolColors.amortizedContainer,
                         shape = MaterialTheme.shapes.medium,
@@ -362,41 +479,39 @@ fun PeriodicExpenseSheet(
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "Monthly equivalent",
+                                        text = previewTitle,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = obolColors.onAmortizedContainer
                                     )
-                                    val cycleNote = if (intervalUnit == RecurrenceUnit.DAYS || intervalUnit == RecurrenceUnit.WEEKS) {
-                                        val eqMonths = CurrencyFormatter.formatCompactNumber(liveMonthsEquivalent, 2)
-                                        "≈ $eqMonths mo (${CurrencyFormatter.format(annual, currency)}/yr)"
-                                    } else {
-                                        "${CurrencyFormatter.format(annual, currency)}/yr"
-                                    }
                                     Text(
-                                        text = cycleNote,
+                                        text = previewSubtitle,
                                         style = MaterialTheme.typography.bodySmall.tabularNumerals(),
                                         color = obolColors.onAmortizedContainer.copy(alpha = 0.8f)
                                     )
-                                    liveRenewal?.let { renewal ->
-                                        val renewalLine = if (renewal.isFutureStart) {
-                                            "Starts ${renewal.nextDate.format(dateFormatter)}"
-                                        } else {
-                                            "Next renewal: ${renewal.nextDate.format(dateFormatter)}"
-                                        }
+                                    previewDetail?.let { detailLine ->
                                         Text(
-                                            text = renewalLine,
+                                            text = detailLine,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = obolColors.onAmortizedContainer.copy(alpha = 0.85f)
                                         )
                                     }
                                 }
                             }
-                            Text(
-                                text = "${CurrencyFormatter.format(liveMonthly, currency)}/mo",
-                                style = MaterialTheme.typography.titleLarge.tabularNumerals(),
-                                fontWeight = FontWeight.SemiBold,
-                                color = obolColors.onAmortizedContainer
-                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = previewValue,
+                                    style = MaterialTheme.typography.titleLarge.tabularNumerals(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = obolColors.onAmortizedContainer
+                                )
+                                previewValueCaption?.let { caption ->
+                                    Text(
+                                        text = caption,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = obolColors.onAmortizedContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -441,32 +556,6 @@ fun PeriodicExpenseSheet(
                         }
                     }
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "Start / last renewal date",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                FilterChip(
-                    selected = false,
-                    onClick = { showDatePicker = true },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarToday,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text(startDate.format(dateFormatter)) }
-                )
             }
 
             Surface(
@@ -556,7 +645,7 @@ fun PeriodicExpenseSheet(
 
     if (showDatePicker) {
         val initialMillis = remember(startDate) {
-            startDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            (startDate ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(

@@ -11,6 +11,7 @@ import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.MonthlyBudgetSummary
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicMonthImpact
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.UserPreferences
 import app.obol.domain.repository.ObolRepository
@@ -30,7 +31,7 @@ data class OverviewUiState(
     val currency: CurrencySpec = CurrencyCatalog.findByCode("USD"),
     val categories: List<Category> = emptyList(),
     val monthTransactions: List<Transaction> = emptyList(),
-    val activePeriodicItems: List<PeriodicExpense> = emptyList(),
+    val monthPeriodicImpacts: List<PeriodicMonthImpact> = emptyList(),
     val summary: MonthlyBudgetSummary? = null
 )
 
@@ -55,14 +56,21 @@ class OverviewViewModel(
             transactions = transactions,
             periodicExpenses = periodics,
             categories = categories,
-            currency = currency
+            currency = currency,
+            recurringBillingMode = prefs.recurringBillingMode
         )
         val monthTxs = transactions
             .filter { YearMonth.from(it.date) == month }
             .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.createdAtEpochMillis })
-        val activePeriodics = periodics
-            .filter { AmortizationCalculator.isApplicableInMonth(it, month) }
-            .sortedByDescending { AmortizationCalculator.monthlyEquivalent(it, currency.fractionDigits) }
+        val monthImpacts = AmortizationCalculator.monthlyImpacts(
+            items = periodics,
+            month = month,
+            billingMode = prefs.recurringBillingMode,
+            scale = currency.fractionDigits
+        ).sortedWith(
+            compareByDescending<PeriodicMonthImpact> { it.amount }
+                .thenBy { it.expense.name.lowercase() }
+        )
 
         OverviewUiState(
             selectedMonth = month,
@@ -70,7 +78,7 @@ class OverviewViewModel(
             currency = currency,
             categories = categories,
             monthTransactions = monthTxs,
-            activePeriodicItems = activePeriodics,
+            monthPeriodicImpacts = monthImpacts,
             summary = summary
         )
     }.stateIn(

@@ -54,6 +54,11 @@ enum class BudgetPaceStatus {
     OVER_BUDGET
 }
 
+enum class RecurringBillingMode(val label: String) {
+    BILLED_MONTHS_ONLY("Billed months"),
+    SPREAD_MONTHLY("Spread monthly")
+}
+
 data class CurrencySpec(
     val code: String,
     val symbol: String,
@@ -88,7 +93,7 @@ data class PeriodicExpense(
     val intervalValue: BigDecimal,
     val intervalUnit: RecurrenceUnit = RecurrenceUnit.MONTHS,
     val categoryId: Long? = null,
-    val startDate: LocalDate,
+    val startDate: LocalDate? = null,
     val note: String = "",
     val isActive: Boolean = true,
     val createdAtEpochMillis: Long = System.currentTimeMillis()
@@ -101,6 +106,7 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val amoledBlack: Boolean = false,
     val accentPalette: AccentPalette = AccentPalette.DYNAMIC,
+    val recurringBillingMode: RecurringBillingMode = RecurringBillingMode.BILLED_MONTHS_ONLY,
     val hasCompletedOnboarding: Boolean = false
 )
 
@@ -108,6 +114,14 @@ data class RenewalInfo(
     val nextDate: LocalDate,
     val daysUntil: Long,
     val isFutureStart: Boolean
+)
+
+data class PeriodicMonthImpact(
+    val expense: PeriodicExpense,
+    val amount: BigDecimal,
+    val billingDates: List<LocalDate> = emptyList(),
+    val isSmoothed: Boolean = false,
+    val isUndatedFallback: Boolean = false
 )
 
 data class CategorySpending(
@@ -120,7 +134,8 @@ data class CategorySpending(
     val totalAmount: BigDecimal,
     val shareOfSpendingPercent: BigDecimal,
     val transactions: List<Transaction>,
-    val periodicItems: List<PeriodicExpense>
+    val periodicItems: List<PeriodicExpense>,
+    val periodicImpacts: List<PeriodicMonthImpact> = emptyList()
 )
 
 data class MonthlyBudgetSummary(
@@ -141,6 +156,7 @@ data class MonthlyBudgetSummary(
     val paceStatus: BudgetPaceStatus,
     val dailySafeSpend: BigDecimal,
     val netCashflow: BigDecimal,
+    val recurringBillingMode: RecurringBillingMode = RecurringBillingMode.BILLED_MONTHS_ONLY,
     val categoryBreakdowns: List<CategorySpending>
 )
 

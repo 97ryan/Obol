@@ -3,6 +3,7 @@ package app.obol.data.portability
 import android.content.Context
 import android.net.Uri
 import app.obol.domain.model.ComplexityMode
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.repository.ObolRepository
 import app.obol.domain.repository.PreferencesRepository
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,11 @@ class DataPortabilityManager(
                     }
                     runCatching { ComplexityMode.valueOf(importedPrefs.complexityMode) }.getOrNull()?.let {
                         preferencesRepository.setComplexityMode(it)
+                    }
+                    importedPrefs.recurringBillingMode?.let { modeName ->
+                        runCatching { RecurringBillingMode.valueOf(modeName) }.getOrNull()?.let { billingMode ->
+                            preferencesRepository.setRecurringBillingMode(billingMode)
+                        }
                     }
                     preferencesRepository.setCurrencyCode(importedPrefs.currencyCode)
                 }

@@ -33,7 +33,8 @@ data class ObolExportPayload(
 data class ExportedPreferences(
     val monthlyBudgetCap: String,
     val complexityMode: String,
-    val currencyCode: String
+    val currencyCode: String,
+    val recurringBillingMode: String? = null
 )
 
 @Serializable
@@ -68,7 +69,7 @@ data class ExportedPeriodicExpense(
     val intervalUnit: String,
     val categoryId: Long? = null,
     val categoryName: String? = null,
-    val startDate: String,
+    val startDate: String? = null,
     val note: String = "",
     val isActive: Boolean = true,
     val createdAtEpochMillis: Long = 0L
@@ -107,7 +108,8 @@ object DataPortabilityCodec {
             preferences = ExportedPreferences(
                 monthlyBudgetCap = preferences.monthlyBudgetCap.toPlainString(),
                 complexityMode = preferences.complexityMode.name,
-                currencyCode = preferences.currencyCode
+                currencyCode = preferences.currencyCode,
+                recurringBillingMode = preferences.recurringBillingMode.name
             ),
             categories = categories.map { cat ->
                 ExportedCategory(
@@ -141,7 +143,7 @@ object DataPortabilityCodec {
                     intervalUnit = item.intervalUnit.name,
                     categoryId = item.categoryId,
                     categoryName = item.categoryId?.let { catNames[it] },
-                    startDate = item.startDate.toString(),
+                    startDate = item.startDate?.toString(),
                     note = item.note,
                     isActive = item.isActive,
                     createdAtEpochMillis = item.createdAtEpochMillis
@@ -220,10 +222,16 @@ object DataPortabilityCodec {
             val parsedCost = runCatching { BigDecimal(item.totalCost) }.getOrNull()
             val parsedInterval = runCatching { BigDecimal(item.intervalValue) }.getOrNull()
             val parsedUnit = runCatching { RecurrenceUnit.valueOf(item.intervalUnit) }.getOrNull()
-            val parsedDate = runCatching { LocalDate.parse(item.startDate) }.getOrNull()
+            val rawStartDate = item.startDate?.trim().orEmpty()
+            val parsedDate = if (rawStartDate.isEmpty()) {
+                null
+            } else {
+                runCatching { LocalDate.parse(rawStartDate) }.getOrNull()
+            }
+            val invalidDate = rawStartDate.isNotEmpty() && parsedDate == null
             if (parsedCost == null || parsedCost <= BigDecimal.ZERO ||
                 parsedInterval == null || parsedInterval <= BigDecimal.ZERO ||
-                parsedUnit == null || parsedDate == null
+                parsedUnit == null || invalidDate
             ) {
                 skipped++
                 null
@@ -284,7 +292,7 @@ object DataPortabilityCodec {
             sb.appendLine(
                 listOf(
                     "PERIODIC",
-                    item.startDate.toString(),
+                    item.startDate?.toString().orEmpty(),
                     TransactionType.EXPENSE.name,
                     item.name,
                     item.totalCost.toPlainString(),
@@ -349,13 +357,19 @@ object DataPortabilityCodec {
                 continue
             }
             val recordType = cols.getOrNull(0)?.trim()?.uppercase().orEmpty()
-            val date = runCatching { LocalDate.parse(cols.getOrNull(1)?.trim().orEmpty()) }.getOrNull()
+            val rawDate = cols.getOrNull(1)?.trim().orEmpty()
+            val parsedDate = if (rawDate.isEmpty()) {
+                null
+            } else {
+                runCatching { LocalDate.parse(rawDate) }.getOrNull()
+            }
+            val invalidDate = rawDate.isNotEmpty() && parsedDate == null
             val typeStr = cols.getOrNull(2)?.trim()?.uppercase().orEmpty()
             val nameOrNote = cols.getOrNull(3) ?: ""
             val amount = runCatching { BigDecimal(cols.getOrNull(4)?.trim().orEmpty()) }.getOrNull()
             val categoryName = cols.getOrNull(5).orEmpty()
 
-            if (date == null || amount == null || amount <= BigDecimal.ZERO) {
+            if (amount == null || amount <= BigDecimal.ZERO || invalidDate) {
                 skipped++
                 continue
             }
@@ -363,7 +377,7 @@ object DataPortabilityCodec {
             when (recordType) {
                 "TRANSACTION" -> {
                     val txType = runCatching { TransactionType.valueOf(typeStr) }.getOrNull()
-                    if (txType == null) {
+                    if (parsedDate == null || txType == null) {
                         skipped++
                     } else {
                         val catType = if (txType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
@@ -373,7 +387,7 @@ object DataPortabilityCodec {
                             type = txType,
                             categoryId = ensureCategory(categoryName, catType),
                             note = nameOrNote,
-                            date = date
+                            date = parsedDate
                         )
                     }
                 }
@@ -397,7 +411,7 @@ object DataPortabilityCodec {
                             intervalValue = intervalVal,
                             intervalUnit = intervalUnit,
                             categoryId = ensureCategory(categoryName, CategoryType.EXPENSE),
-                            startDate = date,
+                            startDate = parsedDate,
                             note = note,
                             isActive = isActive
                         )

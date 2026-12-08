@@ -6,6 +6,8 @@ import app.obol.domain.model.CategorySpending
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.MonthlyBudgetSummary
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicMonthImpact
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
 import java.math.BigDecimal
@@ -28,7 +30,8 @@ object BudgetCalculator {
         transactions: List<Transaction>,
         periodicExpenses: List<PeriodicExpense>,
         categories: List<Category>,
-        currency: CurrencySpec
+        currency: CurrencySpec,
+        recurringBillingMode: RecurringBillingMode = RecurringBillingMode.SPREAD_MONTHLY
     ): MonthlyBudgetSummary {
         val scale = currency.fractionDigits
         val zero = BigDecimal.ZERO.setScale(scale, RoundingMode.HALF_UP)
@@ -43,10 +46,13 @@ object BudgetCalculator {
         val totalIncome = incomeTransactions.fold(zero) { acc, tx ->
             acc.add(tx.amount.setScale(scale, RoundingMode.HALF_UP))
         }
-        val activePeriodic = periodicExpenses.filter {
-            AmortizationCalculator.isApplicableInMonth(it, month)
-        }
-        val amortizedExpenses = AmortizationCalculator.totalMonthlyAmortized(activePeriodic, scale)
+        val periodicImpacts = AmortizationCalculator.monthlyImpacts(
+            items = periodicExpenses,
+            month = month,
+            billingMode = recurringBillingMode,
+            scale = scale
+        )
+        val amortizedExpenses = AmortizationCalculator.totalMonthlyImpact(periodicImpacts, scale)
 
         val totalSpent = oneOffExpenses.add(amortizedExpenses)
         val normalizedCap = budgetCap.max(BigDecimal.ZERO).setScale(scale, RoundingMode.HALF_UP)
@@ -115,7 +121,7 @@ object BudgetCalculator {
 
         val categoryBreakdowns = buildCategoryBreakdowns(
             expenseTransactions = expenseTransactions,
-            activePeriodic = activePeriodic,
+            periodicImpacts = periodicImpacts,
             categories = categories,
             totalSpent = totalSpent,
             scale = scale
@@ -126,7 +132,7 @@ object BudgetCalculator {
             budgetCap = normalizedCap,
             oneOffExpenses = oneOffExpenses,
             oneOffExpenseCount = expenseTransactions.size,
-            activePeriodicCount = activePeriodic.size,
+            activePeriodicCount = periodicImpacts.size,
             amortizedExpenses = amortizedExpenses,
             totalSpent = totalSpent,
             projectedMonthEndSpend = projectedMonthEndSpend,
@@ -139,13 +145,14 @@ object BudgetCalculator {
             paceStatus = paceStatus,
             dailySafeSpend = dailySafeSpend,
             netCashflow = netCashflow,
+            recurringBillingMode = recurringBillingMode,
             categoryBreakdowns = categoryBreakdowns
         )
     }
 
     private fun buildCategoryBreakdowns(
         expenseTransactions: List<Transaction>,
-        activePeriodic: List<PeriodicExpense>,
+        periodicImpacts: List<PeriodicMonthImpact>,
         categories: List<Category>,
         totalSpent: BigDecimal,
         scale: Int
@@ -159,18 +166,19 @@ object BudgetCalculator {
         }
 
         val txByCat = expenseTransactions.groupBy { resolvedCategoryId(it.categoryId) }
-        val periodicByCat = activePeriodic.groupBy { resolvedCategoryId(it.categoryId) }
-        val allKeys = (txByCat.keys + periodicByCat.keys).distinct()
+        val impactsByCat = periodicImpacts.groupBy { resolvedCategoryId(it.expense.categoryId) }
+        val allKeys = (txByCat.keys + impactsByCat.keys).distinct()
 
         return allKeys.map { catId ->
             val cat = catId?.let { categoryMap[it] }
             val txs = txByCat[catId].orEmpty().sortedByDescending { it.date }
-            val periodics = periodicByCat[catId].orEmpty().sortedBy { it.name.lowercase() }
+            val impacts = impactsByCat[catId].orEmpty()
+                .sortedWith(compareByDescending<PeriodicMonthImpact> { it.amount }.thenBy { it.expense.name.lowercase() })
 
             val oneOff = txs.fold(zero) { acc, tx ->
                 acc.add(tx.amount.setScale(scale, RoundingMode.HALF_UP))
             }
-            val amortized = AmortizationCalculator.totalMonthlyAmortized(periodics, scale)
+            val amortized = AmortizationCalculator.totalMonthlyImpact(impacts, scale)
             val total = oneOff.add(amortized)
             val share = ratioPercent(total, totalSpent)
 
@@ -184,7 +192,8 @@ object BudgetCalculator {
                 totalAmount = total,
                 shareOfSpendingPercent = share,
                 transactions = txs,
-                periodicItems = periodics
+                periodicItems = impacts.map { it.expense },
+                periodicImpacts = impacts
             )
         }.sortedWith(
             compareByDescending<CategorySpending> { it.totalAmount }

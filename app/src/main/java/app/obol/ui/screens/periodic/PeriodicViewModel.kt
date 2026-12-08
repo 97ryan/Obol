@@ -8,6 +8,8 @@ import app.obol.domain.model.Category
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicMonthImpact
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.RenewalInfo
 import app.obol.domain.model.UserPreferences
 import app.obol.domain.repository.ObolRepository
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class PeriodicUiState(
     val preferences: UserPreferences = UserPreferences(),
@@ -33,6 +36,8 @@ data class PeriodicUiState(
     val activeItems: List<PeriodicExpense> = emptyList(),
     val pausedItems: List<PeriodicExpense> = emptyList(),
     val renewalById: Map<Long, RenewalInfo> = emptyMap(),
+    val currentMonthImpactById: Map<Long, PeriodicMonthImpact> = emptyMap(),
+    val dueThisMonthTotal: BigDecimal = BigDecimal.ZERO,
     val totalMonthlyAmortized: BigDecimal = BigDecimal.ZERO,
     val totalAnnualized: BigDecimal = BigDecimal.ZERO
 )
@@ -77,16 +82,34 @@ class PeriodicViewModel(
             }
         }
 
-        val itemComparator = compareByDescending<PeriodicExpense> {
+        val today = LocalDate.now()
+        val currentMonth = YearMonth.from(today)
+        val rawActive = filteredItems.filter { it.isActive }
+        val currentImpacts = AmortizationCalculator.monthlyImpacts(
+            items = rawActive,
+            month = currentMonth,
+            billingMode = prefs.recurringBillingMode,
+            scale = currency.fractionDigits
+        )
+        val currentMonthImpactById = currentImpacts.associateBy { it.expense.id }
+        val dueThisMonthTotal = AmortizationCalculator.totalMonthlyImpact(currentImpacts, currency.fractionDigits)
+
+        val baseComparator = compareByDescending<PeriodicExpense> {
             AmortizationCalculator.monthlyEquivalent(it, currency.fractionDigits)
         }.thenBy { it.name.lowercase() }
 
-        val active = filteredItems.filter { it.isActive }.sortedWith(itemComparator)
-        val paused = filteredItems.filter { !it.isActive }.sortedWith(itemComparator)
+        val activeComparator = if (prefs.recurringBillingMode == RecurringBillingMode.BILLED_MONTHS_ONLY) {
+            compareByDescending<PeriodicExpense> { currentMonthImpactById.containsKey(it.id) }
+                .then(baseComparator)
+        } else {
+            baseComparator
+        }
+
+        val active = rawActive.sortedWith(activeComparator)
+        val paused = filteredItems.filter { !it.isActive }.sortedWith(baseComparator)
         val monthly = AmortizationCalculator.totalMonthlyAmortized(active, currency.fractionDigits)
         val annual = AmortizationCalculator.annualEquivalent(monthly, currency.fractionDigits)
 
-        val today = LocalDate.now()
         val renewalById = active.mapNotNull { item ->
             AmortizationCalculator.renewalInfo(item, today)?.let { info -> item.id to info }
         }.toMap()
@@ -103,6 +126,8 @@ class PeriodicViewModel(
             activeItems = active,
             pausedItems = paused,
             renewalById = renewalById,
+            currentMonthImpactById = currentMonthImpactById,
+            dueThisMonthTotal = dueThisMonthTotal,
             totalMonthlyAmortized = monthly,
             totalAnnualized = annual
         )

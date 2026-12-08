@@ -1,0 +1,3 @@
+* New Billed months mode (default): non-monthly subscriptions and renewals hit your budget only in the months they actually bill.
+* Added a Recurring Billing toggle in Settings to switch freely between Billed months and Spread monthly.
+* Made billing dates optional on recurring items with automatic monthly smoothing fallback when left blank, plus live upcoming charge-month previews.

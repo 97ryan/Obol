@@ -74,6 +74,8 @@ import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
 import app.obol.domain.model.MonthlyBudgetSummary
 import app.obol.domain.model.PeriodicExpense
+import app.obol.domain.model.PeriodicMonthImpact
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
 import app.obol.ui.components.BudgetCapDialog
@@ -289,7 +291,7 @@ fun OverviewScreen(
                                     summary = summary,
                                     currency = state.currency,
                                     transactions = state.monthTransactions,
-                                    activePeriodicItems = state.activePeriodicItems,
+                                    monthPeriodicImpacts = state.monthPeriodicImpacts,
                                     onViewAllLedger = onNavigateToLedger,
                                     onViewPeriodic = onNavigateToPeriodic,
                                     onEditTransaction = { editingTransaction = it },
@@ -326,6 +328,7 @@ fun OverviewScreen(
                                 val isExpanded = expandedCategoryKey == key
                                 CategoryBreakdownCard(
                                     breakdown = breakdown,
+                                    recurringBillingMode = summary.recurringBillingMode,
                                     currency = state.currency,
                                     expanded = isExpanded,
                                     onToggleExpand = {
@@ -417,6 +420,7 @@ fun OverviewScreen(
             currency = state.currency,
             complexityMode = state.preferences.complexityMode,
             categories = state.categories,
+            recurringBillingMode = state.preferences.recurringBillingMode,
             onSave = { item ->
                 viewModel.savePeriodicExpense(item)
                 showNewPeriodicSheet = false
@@ -685,7 +689,7 @@ private fun SimpleCashflowSection(
     summary: MonthlyBudgetSummary,
     currency: CurrencySpec,
     transactions: List<Transaction>,
-    activePeriodicItems: List<PeriodicExpense>,
+    monthPeriodicImpacts: List<PeriodicMonthImpact>,
     onViewAllLedger: () -> Unit,
     onViewPeriodic: () -> Unit,
     onEditTransaction: (Transaction) -> Unit,
@@ -693,6 +697,7 @@ private fun SimpleCashflowSection(
     onAddTransaction: () -> Unit
 ) {
     val obolColors = LocalObolColors.current
+    val isBilledOnly = summary.recurringBillingMode == RecurringBillingMode.BILLED_MONTHS_ONLY
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Surface(
@@ -848,9 +853,19 @@ private fun SimpleCashflowSection(
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium
                                     )
-                                    val activeLabel = if (summary.activePeriodicCount == 1) "item" else "items"
+                                    val recurringSub = if (isBilledOnly) {
+                                        if (summary.activePeriodicCount == 0) {
+                                            "None due this month"
+                                        } else {
+                                            val billWord = if (summary.activePeriodicCount == 1) "bill" else "bills"
+                                            "${summary.activePeriodicCount} $billWord this month"
+                                        }
+                                    } else {
+                                        val activeLabel = if (summary.activePeriodicCount == 1) "item" else "items"
+                                        "${summary.activePeriodicCount} active $activeLabel · monthly share"
+                                    }
                                     Text(
-                                        text = "${summary.activePeriodicCount} active $activeLabel · monthly share",
+                                        text = recurringSub,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -860,8 +875,13 @@ private fun SimpleCashflowSection(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                val recurringAmountText = if (isBilledOnly) {
+                                    CurrencyFormatter.format(summary.amortizedExpenses.negate(), currency)
+                                } else {
+                                    "${CurrencyFormatter.format(summary.amortizedExpenses.negate(), currency)}/mo"
+                                }
                                 Text(
-                                    text = "${CurrencyFormatter.format(summary.amortizedExpenses.negate(), currency)}/mo",
+                                    text = recurringAmountText,
                                     style = MaterialTheme.typography.titleSmall.tabularNumerals(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = obolColors.amortized
@@ -914,7 +934,7 @@ private fun SimpleCashflowSection(
                     TextButton(onClick = onViewAllLedger) {
                         Text("See all")
                     }
-                } else if (activePeriodicItems.isNotEmpty()) {
+                } else if (monthPeriodicImpacts.isNotEmpty()) {
                     TextButton(onClick = onViewPeriodic) {
                         Text("Manage recurring")
                     }
@@ -922,7 +942,7 @@ private fun SimpleCashflowSection(
             }
         )
 
-        if (transactions.isEmpty() && activePeriodicItems.isEmpty()) {
+        if (transactions.isEmpty() && monthPeriodicImpacts.isEmpty()) {
             EmptyStateCard(
                 icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 title = "Clean slate for this month",
@@ -944,20 +964,20 @@ private fun SimpleCashflowSection(
                             currency = currency,
                             onClick = { onEditTransaction(tx) }
                         )
-                        if (index < preview.lastIndex || activePeriodicItems.isNotEmpty()) {
+                        if (index < preview.lastIndex || monthPeriodicImpacts.isNotEmpty()) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                             )
                         }
                     }
-                    activePeriodicItems.forEachIndexed { index, item ->
+                    monthPeriodicImpacts.forEachIndexed { index, impact ->
                         SimplePeriodicRow(
-                            expense = item,
+                            impact = impact,
                             currency = currency,
-                            onClick = { onEditPeriodic(item) }
+                            onClick = { onEditPeriodic(impact.expense) }
                         )
-                        if (index < activePeriodicItems.lastIndex) {
+                        if (index < monthPeriodicImpacts.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
@@ -972,14 +992,14 @@ private fun SimpleCashflowSection(
 
 @Composable
 private fun SimplePeriodicRow(
-    expense: PeriodicExpense,
+    impact: PeriodicMonthImpact,
     currency: CurrencySpec,
     onClick: () -> Unit
 ) {
     val obolColors = LocalObolColors.current
-    val monthlyCost = remember(expense, currency) {
-        AmortizationCalculator.monthlyEquivalent(expense, currency.fractionDigits)
-    }
+    val expense = impact.expense
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
+
     val cycleText = remember(expense, currency) {
         val total = CurrencyFormatter.format(expense.totalCost, currency)
         val intervalStr = CurrencyFormatter.formatCompactNumber(expense.intervalValue, 2)
@@ -989,6 +1009,21 @@ private fun SimplePeriodicRow(
             expense.intervalUnit.labelPlural
         }
         "$total every $intervalStr $unitLabel"
+    }
+
+    val badgeLabel = remember(impact) {
+        when {
+            impact.isUndatedFallback -> "No date · smoothed"
+            impact.isSmoothed -> "Recurring"
+            impact.billingDates.size > 1 -> "${impact.billingDates.size}× this month"
+            impact.billingDates.size == 1 -> "Due ${impact.billingDates.first().format(dateFormatter)}"
+            else -> "Monthly"
+        }
+    }
+
+    val amountText = remember(impact, currency) {
+        val formatted = CurrencyFormatter.format(impact.amount.negate(), currency)
+        if (impact.isSmoothed) "$formatted/mo" else formatted
     }
 
     Row(
@@ -1029,7 +1064,7 @@ private fun SimplePeriodicRow(
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
-                            text = "Recurring",
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = obolColors.onAmortizedContainer,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -1047,7 +1082,7 @@ private fun SimplePeriodicRow(
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = "${CurrencyFormatter.format(monthlyCost.negate(), currency)}/mo",
+            text = amountText,
             style = MaterialTheme.typography.titleSmall.tabularNumerals(),
             fontWeight = FontWeight.SemiBold,
             color = obolColors.amortized
@@ -1128,6 +1163,7 @@ private fun DetailedHeaderBanner(
 ) {
     val obolColors = LocalObolColors.current
     val hasAmortized = summary.amortizedExpenses > BigDecimal.ZERO
+    val isBilledOnly = summary.recurringBillingMode == RecurringBillingMode.BILLED_MONTHS_ONLY
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(
@@ -1190,8 +1226,13 @@ private fun DetailedHeaderBanner(
                                 modifier = Modifier.size(14.dp),
                                 tint = obolColors.onAmortizedContainer
                             )
+                            val pillLabel = if (isBilledOnly) {
+                                "${CurrencyFormatter.format(summary.amortizedExpenses, currency)} due"
+                            } else {
+                                "${CurrencyFormatter.format(summary.amortizedExpenses, currency)}/mo"
+                            }
                             Text(
-                                text = "${CurrencyFormatter.format(summary.amortizedExpenses, currency)}/mo",
+                                text = pillLabel,
                                 style = MaterialTheme.typography.labelMedium.tabularNumerals(),
                                 color = obolColors.onAmortizedContainer
                             )
@@ -1206,6 +1247,7 @@ private fun DetailedHeaderBanner(
 @Composable
 private fun CategoryBreakdownCard(
     breakdown: CategorySpending,
+    recurringBillingMode: RecurringBillingMode,
     currency: CurrencySpec,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
@@ -1222,6 +1264,7 @@ private fun CategoryBreakdownCard(
         ),
         label = "CategoryChevronRotation"
     )
+    val isBilledOnly = recurringBillingMode == RecurringBillingMode.BILLED_MONTHS_ONLY
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -1260,7 +1303,8 @@ private fun CategoryBreakdownCard(
                                 add("One-time ${CurrencyFormatter.format(breakdown.oneOffAmount, currency)}")
                             }
                             if (breakdown.amortizedAmount > BigDecimal.ZERO) {
-                                add("Recurring ${CurrencyFormatter.format(breakdown.amortizedAmount, currency)}/mo")
+                                val recurringSuffix = if (isBilledOnly) "" else "/mo"
+                                add("Recurring ${CurrencyFormatter.format(breakdown.amortizedAmount, currency)}$recurringSuffix")
                             }
                         }
                         Text(
@@ -1309,8 +1353,32 @@ private fun CategoryBreakdownCard(
                 ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                    breakdown.periodicItems.forEach { item ->
-                        val monthly = AmortizationCalculator.monthlyEquivalent(item, currency.fractionDigits)
+                    val impacts = if (breakdown.periodicImpacts.isNotEmpty()) {
+                        breakdown.periodicImpacts
+                    } else {
+                        breakdown.periodicItems.map { item ->
+                            PeriodicMonthImpact(
+                                expense = item,
+                                amount = AmortizationCalculator.monthlyEquivalent(item, currency.fractionDigits),
+                                isSmoothed = true
+                            )
+                        }
+                    }
+
+                    impacts.forEach { impact ->
+                        val item = impact.expense
+                        val tagLabel = when {
+                            impact.isUndatedFallback -> "No date · smoothed"
+                            impact.isSmoothed -> "Recurring"
+                            impact.billingDates.size > 1 -> "${impact.billingDates.size}×"
+                            impact.billingDates.size == 1 -> "Due ${impact.billingDates.first().format(dateFormatter)}"
+                            else -> "Recurring"
+                        }
+                        val amountText = if (impact.isSmoothed) {
+                            "${CurrencyFormatter.format(impact.amount, currency)}/mo"
+                        } else {
+                            CurrencyFormatter.format(impact.amount, currency)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1330,7 +1398,7 @@ private fun CategoryBreakdownCard(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = "Recurring",
+                                        text = tagLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = obolColors.onAmortizedContainer,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1344,7 +1412,7 @@ private fun CategoryBreakdownCard(
                                 )
                             }
                             Text(
-                                text = "${CurrencyFormatter.format(monthly, currency)}/mo",
+                                text = amountText,
                                 style = MaterialTheme.typography.bodyMedium.tabularNumerals(),
                                 fontWeight = FontWeight.Medium,
                                 color = obolColors.amortized

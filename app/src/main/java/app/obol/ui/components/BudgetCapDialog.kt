@@ -64,7 +64,7 @@ fun BudgetCapDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Set a calm monthly spending ceiling. Periodic amortized costs are factored automatically.",
+                    text = "Set a calm monthly spending ceiling. Recurring bills are factored automatically.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

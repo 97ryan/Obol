@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-12-08",
+    "title": "Billed-Month Recurring Mode & Optional Dates",
+    "highlights": [
+      "Billed months mode (new default): non-monthly subscriptions and renewals now charge your budget only in the months they actually bill, keeping your monthly budget and cashflow matched to real outlays.",
+      "Switch freely anytime in Settings between Billed months and Spread monthly without losing any schedules or history.",
+      "Made billing / renewal dates optional on recurring items—undated non-monthly expenses automatically smooth evenly across months so nothing is forgotten, while the Recurring tab always tracks both Due This Month and your full yearly total."
+    ]
+  },
+  {
     "version": "1.2.0",
     "date": "2026-12-07",
     "title": "Smarter Pacing, Unified Recurring & Polish",

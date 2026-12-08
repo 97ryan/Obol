@@ -68,6 +68,7 @@ import app.obol.data.portability.ImportMode
 import app.obol.domain.math.CurrencyFormatter
 import app.obol.domain.model.AccentPalette
 import app.obol.domain.model.ComplexityMode
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.ThemeMode
 import app.obol.ui.components.BudgetCapDialog
 import app.obol.ui.components.CurrencyPickerDialog
@@ -211,6 +212,46 @@ fun SettingsScreen(
                                         selected = prefs.complexityMode == mode,
                                         onClick = { viewModel.setComplexityMode(mode) },
                                         shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size)
+                                    ) {
+                                        Text(label, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Recurring Billing",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (prefs.recurringBillingMode == RecurringBillingMode.BILLED_MONTHS_ONLY) {
+                                    "Non-monthly renewals hit your budget only in the month they charge. Items without a date automatically smooth across months."
+                                } else {
+                                    "Non-monthly costs spread evenly across every month as a steady monthly burn."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                val billingModes = listOf(
+                                    RecurringBillingMode.BILLED_MONTHS_ONLY to "Billed months",
+                                    RecurringBillingMode.SPREAD_MONTHLY to "Spread monthly"
+                                )
+                                billingModes.forEachIndexed { index, (mode, label) ->
+                                    SegmentedButton(
+                                        selected = prefs.recurringBillingMode == mode,
+                                        onClick = { viewModel.setRecurringBillingMode(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = billingModes.size)
                                     ) {
                                         Text(label, style = MaterialTheme.typography.labelMedium)
                                     }

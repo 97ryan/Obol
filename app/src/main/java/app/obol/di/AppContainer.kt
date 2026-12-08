@@ -53,7 +53,8 @@ class AppContainer(context: Context) {
             "obol_budget.db"
         ).addMigrations(
             ObolDatabase.MIGRATION_1_2,
-            ObolDatabase.MIGRATION_2_3
+            ObolDatabase.MIGRATION_2_3,
+            ObolDatabase.MIGRATION_3_4
         ).build()
     }
 

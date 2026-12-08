@@ -231,7 +231,169 @@ class AmortizationCalculatorTest {
         assertEquals(LocalDate.of(2026, 7, 1), futureInfo.nextDate)
         assertEquals(16L, futureInfo.daysUntil)
 
-        // Invalid interval
+        // Invalid interval or missing startDate
         assertNull(AmortizationCalculator.nextRenewalDate(monthlySameDay.copy(intervalValue = BigDecimal.ZERO), today))
+        assertNull(AmortizationCalculator.nextRenewalDate(monthlySameDay.copy(startDate = null), today))
+        assertNull(AmortizationCalculator.renewalInfo(monthlySameDay.copy(startDate = null), today))
+    }
+
+    @Test
+    fun `billingDatesInMonth handles annual, semi-annual, quarterly, biweekly, and 3_5 month schedules`() {
+        // Annual subscription on Dec 15 -> only hits December
+        val annual = PeriodicExpense(
+            name = "Cloud Drive",
+            totalCost = BigDecimal("99.99"),
+            intervalValue = BigDecimal("1"),
+            intervalUnit = RecurrenceUnit.YEARS,
+            startDate = LocalDate.of(2025, 12, 15)
+        )
+        assertEquals(emptyList<LocalDate>(), AmortizationCalculator.billingDatesInMonth(annual, YearMonth.of(2026, 6)))
+        assertEquals(listOf(LocalDate.of(2026, 12, 15)), AmortizationCalculator.billingDatesInMonth(annual, YearMonth.of(2026, 12)))
+
+        // Semi-annual anchored Jan 31 -> hits Jul 31 next (not Feb/Jun)
+        val semiAnnual = PeriodicExpense(
+            name = "Insurance",
+            totalCost = BigDecimal("600.00"),
+            intervalValue = BigDecimal("6"),
+            intervalUnit = RecurrenceUnit.MONTHS,
+            startDate = LocalDate.of(2026, 1, 31)
+        )
+        assertEquals(listOf(LocalDate.of(2026, 1, 31)), AmortizationCalculator.billingDatesInMonth(semiAnnual, YearMonth.of(2026, 1)))
+        assertEquals(emptyList<LocalDate>(), AmortizationCalculator.billingDatesInMonth(semiAnnual, YearMonth.of(2026, 6)))
+        assertEquals(listOf(LocalDate.of(2026, 7, 31)), AmortizationCalculator.billingDatesInMonth(semiAnnual, YearMonth.of(2026, 7)))
+
+        // Biweekly anchored Jul 3, 2026 -> 3 occurrences in Jul (3, 17, 31), 2 occurrences in Aug (14, 28)
+        val biweekly = PeriodicExpense(
+            name = "CSA Box",
+            totalCost = BigDecimal("40.00"),
+            intervalValue = BigDecimal("2"),
+            intervalUnit = RecurrenceUnit.WEEKS,
+            startDate = LocalDate.of(2026, 7, 3)
+        )
+        assertEquals(
+            listOf(LocalDate.of(2026, 7, 3), LocalDate.of(2026, 7, 17), LocalDate.of(2026, 7, 31)),
+            AmortizationCalculator.billingDatesInMonth(biweekly, YearMonth.of(2026, 7))
+        )
+        assertEquals(
+            listOf(LocalDate.of(2026, 8, 14), LocalDate.of(2026, 8, 28)),
+            AmortizationCalculator.billingDatesInMonth(biweekly, YearMonth.of(2026, 8))
+        )
+
+        // Fractional 3.5 months from Jan 1 -> Apr 18 and Aug 2
+        val fractional = PeriodicExpense(
+            name = "Supplements",
+            totalCost = BigDecimal("50.00"),
+            intervalValue = BigDecimal("3.5"),
+            intervalUnit = RecurrenceUnit.MONTHS,
+            startDate = LocalDate.of(2026, 1, 1)
+        )
+        assertEquals(listOf(LocalDate.of(2026, 4, 18)), AmortizationCalculator.billingDatesInMonth(fractional, YearMonth.of(2026, 4)))
+        assertEquals(emptyList<LocalDate>(), AmortizationCalculator.billingDatesInMonth(fractional, YearMonth.of(2026, 5)))
+        assertEquals(listOf(LocalDate.of(2026, 8, 2)), AmortizationCalculator.billingDatesInMonth(fractional, YearMonth.of(2026, 8)))
+    }
+
+    @Test
+    fun `upcomingBillingDates returns next scheduled dates from start or mid-cycle`() {
+        val item = PeriodicExpense(
+            name = "Domain",
+            totalCost = BigDecimal("20.00"),
+            intervalValue = BigDecimal("6"),
+            intervalUnit = RecurrenceUnit.MONTHS,
+            startDate = LocalDate.of(2026, 12, 8)
+        )
+        assertEquals(
+            listOf(LocalDate.of(2026, 12, 8), LocalDate.of(2027, 6, 8)),
+            AmortizationCalculator.upcomingBillingDates(item, LocalDate.of(2026, 12, 8), count = 2)
+        )
+        assertEquals(
+            listOf(LocalDate.of(2027, 6, 8), LocalDate.of(2027, 12, 8)),
+            AmortizationCalculator.upcomingBillingDates(item, LocalDate.of(2026, 12, 10), count = 2)
+        )
+    }
+
+    @Test
+    fun `monthlyImpact handles SPREAD_MONTHLY, BILLED_MONTHS_ONLY, multi-hit biweekly, and undated fallback`() {
+        val datedAnnual = PeriodicExpense(
+            id = 1L,
+            name = "Annual Plan",
+            totalCost = BigDecimal("120.00"),
+            intervalValue = BigDecimal("1"),
+            intervalUnit = RecurrenceUnit.YEARS,
+            startDate = LocalDate.of(2026, 6, 10)
+        )
+        val undatedNonMonthly = PeriodicExpense(
+            id = 2L,
+            name = "Supplements",
+            totalCost = BigDecimal("50.00"),
+            intervalValue = BigDecimal("3.5"),
+            intervalUnit = RecurrenceUnit.MONTHS,
+            startDate = null
+        )
+        val undatedMonthly = PeriodicExpense(
+            id = 3L,
+            name = "Phone",
+            totalCost = BigDecimal("45.00"),
+            intervalValue = BigDecimal("1"),
+            intervalUnit = RecurrenceUnit.MONTHS,
+            startDate = null
+        )
+        val biweekly = PeriodicExpense(
+            id = 4L,
+            name = "Lawn Care",
+            totalCost = BigDecimal("50.00"),
+            intervalValue = BigDecimal("2"),
+            intervalUnit = RecurrenceUnit.WEEKS,
+            startDate = LocalDate.of(2026, 7, 3)
+        )
+
+        // SPREAD_MONTHLY spreads dated annual and skips pre-start months
+        assertNull(
+            AmortizationCalculator.monthlyImpact(datedAnnual, YearMonth.of(2026, 5), app.obol.domain.model.RecurringBillingMode.SPREAD_MONTHLY, 2)
+        )
+        val spreadJune = AmortizationCalculator.monthlyImpact(
+            datedAnnual, YearMonth.of(2026, 6), app.obol.domain.model.RecurringBillingMode.SPREAD_MONTHLY, 2
+        )
+        assertNotNull(spreadJune)
+        assertEquals(BigDecimal("10.00"), spreadJune!!.amount)
+        assertTrue(spreadJune.isSmoothed)
+        assertFalse(spreadJune.isUndatedFallback)
+
+        // BILLED_MONTHS_ONLY charges annual full $120 in June, null in July
+        val billedJune = AmortizationCalculator.monthlyImpact(
+            datedAnnual, YearMonth.of(2026, 6), app.obol.domain.model.RecurringBillingMode.BILLED_MONTHS_ONLY, 2
+        )
+        assertNotNull(billedJune)
+        assertEquals(BigDecimal("120.00"), billedJune!!.amount)
+        assertEquals(listOf(LocalDate.of(2026, 6, 10)), billedJune.billingDates)
+        assertFalse(billedJune.isSmoothed)
+        assertNull(
+            AmortizationCalculator.monthlyImpact(datedAnnual, YearMonth.of(2026, 7), app.obol.domain.model.RecurringBillingMode.BILLED_MONTHS_ONLY, 2)
+        )
+
+        // Undated non-monthly falls back to auto-smoothed equivalent in BILLED_MONTHS_ONLY
+        val undatedFallback = AmortizationCalculator.monthlyImpact(
+            undatedNonMonthly, YearMonth.of(2026, 7), app.obol.domain.model.RecurringBillingMode.BILLED_MONTHS_ONLY, 2
+        )
+        assertNotNull(undatedFallback)
+        assertEquals(BigDecimal("14.29"), undatedFallback!!.amount)
+        assertTrue(undatedFallback.isSmoothed)
+        assertTrue(undatedFallback.isUndatedFallback)
+
+        // Undated exact 1-month charges full cost directly (not treated as fallback)
+        val monthlyImpact = AmortizationCalculator.monthlyImpact(
+            undatedMonthly, YearMonth.of(2026, 7), app.obol.domain.model.RecurringBillingMode.BILLED_MONTHS_ONLY, 2
+        )
+        assertNotNull(monthlyImpact)
+        assertEquals(BigDecimal("45.00"), monthlyImpact!!.amount)
+        assertFalse(monthlyImpact.isSmoothed)
+        assertFalse(monthlyImpact.isUndatedFallback)
+
+        // Biweekly multiplies totalCost by occurrences in month (3x in Jul 2026 = 150.00)
+        val biweeklyJuly = AmortizationCalculator.monthlyImpact(
+            biweekly, YearMonth.of(2026, 7), app.obol.domain.model.RecurringBillingMode.BILLED_MONTHS_ONLY, 2
+        )
+        assertNotNull(biweeklyJuly)
+        assertEquals(BigDecimal("150.00"), biweeklyJuly!!.amount)
+        assertEquals(3, biweeklyJuly.billingDates.size)
     }
 }

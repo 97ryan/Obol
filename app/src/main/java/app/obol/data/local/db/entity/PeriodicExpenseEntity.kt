@@ -29,7 +29,7 @@ data class PeriodicExpenseEntity(
     val intervalValue: BigDecimal,
     val intervalUnit: RecurrenceUnit,
     val categoryId: Long?,
-    val startDateEpochDay: Long,
+    val startDateEpochDay: Long?,
     val note: String,
     val isActive: Boolean,
     val createdAtEpochMillis: Long

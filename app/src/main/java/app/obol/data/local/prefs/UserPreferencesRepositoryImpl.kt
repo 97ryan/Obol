@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import app.obol.domain.math.CurrencyCatalog
 import app.obol.domain.model.AccentPalette
 import app.obol.domain.model.ComplexityMode
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.ThemeMode
 import app.obol.domain.model.UserPreferences
 import app.obol.domain.repository.PreferencesRepository
@@ -33,6 +34,7 @@ class UserPreferencesRepositoryImpl(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val RECURRING_BILLING_MODE = stringPreferencesKey("recurring_billing_mode")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
@@ -60,6 +62,9 @@ class UserPreferencesRepositoryImpl(
             val accentPalette = prefs[Keys.ACCENT_PALETTE]
                 ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
                 ?: AccentPalette.DYNAMIC
+            val billingMode = prefs[Keys.RECURRING_BILLING_MODE]
+                ?.let { runCatching { RecurringBillingMode.valueOf(it) }.getOrNull() }
+                ?: RecurringBillingMode.BILLED_MONTHS_ONLY
             val completedOnboarding = prefs[Keys.ONBOARDING_COMPLETED] ?: false
 
             UserPreferences(
@@ -69,6 +74,7 @@ class UserPreferencesRepositoryImpl(
                 themeMode = themeMode,
                 amoledBlack = amoledBlack,
                 accentPalette = accentPalette,
+                recurringBillingMode = billingMode,
                 hasCompletedOnboarding = completedOnboarding
             )
         }
@@ -106,6 +112,12 @@ class UserPreferencesRepositoryImpl(
     override suspend fun setAccentPalette(palette: AccentPalette) {
         context.obolDataStore.edit { prefs ->
             prefs[Keys.ACCENT_PALETTE] = palette.name
+        }
+    }
+
+    override suspend fun setRecurringBillingMode(mode: RecurringBillingMode) {
+        context.obolDataStore.edit { prefs ->
+            prefs[Keys.RECURRING_BILLING_MODE] = mode.name
         }
     }
 

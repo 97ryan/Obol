@@ -9,6 +9,7 @@ import app.obol.domain.math.CurrencyCatalog
 import app.obol.domain.model.AccentPalette
 import app.obol.domain.model.ComplexityMode
 import app.obol.domain.model.CurrencySpec
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.ThemeMode
 import app.obol.domain.model.UserPreferences
 import app.obol.domain.repository.PreferencesRepository
@@ -84,12 +85,18 @@ class SettingsViewModel(
         }
     }
 
+    fun setRecurringBillingMode(mode: RecurringBillingMode) {
+        viewModelScope.launch {
+            preferencesRepository.setRecurringBillingMode(mode)
+        }
+    }
+
     fun exportJson(uri: Uri) {
         viewModelScope.launch {
             portabilityManager.exportToJsonUri(uri)
                 .onSuccess { summary ->
                     _messages.emit(
-                        "Exported ${summary.transactionCount} entries and ${summary.periodicCount} periodic items to JSON"
+                        "Exported ${summary.transactionCount} entries and ${summary.periodicCount} recurring items to JSON"
                     )
                 }
                 .onFailure { err ->
@@ -103,7 +110,7 @@ class SettingsViewModel(
             portabilityManager.exportToCsvUri(uri)
                 .onSuccess { summary ->
                     _messages.emit(
-                        "Exported ${summary.transactionCount} entries and ${summary.periodicCount} periodic items to CSV"
+                        "Exported ${summary.transactionCount} entries and ${summary.periodicCount} recurring items to CSV"
                     )
                 }
                 .onFailure { err ->
@@ -118,7 +125,7 @@ class SettingsViewModel(
                 .onSuccess { summary ->
                     val skippedNote = if (summary.skippedRows > 0) " (${summary.skippedRows} skipped)" else ""
                     _messages.emit(
-                        "Imported ${summary.transactionCount} entries & ${summary.periodicCount} periodic items$skippedNote"
+                        "Imported ${summary.transactionCount} entries & ${summary.periodicCount} recurring items$skippedNote"
                     )
                 }
                 .onFailure { err ->
@@ -133,7 +140,7 @@ class SettingsViewModel(
                 .onSuccess { summary ->
                     val skippedNote = if (summary.skippedRows > 0) " (${summary.skippedRows} skipped)" else ""
                     _messages.emit(
-                        "Imported ${summary.transactionCount} entries & ${summary.periodicCount} periodic items$skippedNote"
+                        "Imported ${summary.transactionCount} entries & ${summary.periodicCount} recurring items$skippedNote"
                     )
                 }
                 .onFailure { err ->

@@ -5,9 +5,11 @@ import app.obol.domain.model.Category
 import app.obol.domain.model.CategoryType
 import app.obol.domain.model.PeriodicExpense
 import app.obol.domain.model.RecurrenceUnit
+import app.obol.domain.model.RecurringBillingMode
 import app.obol.domain.model.Transaction
 import app.obol.domain.model.TransactionType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -92,7 +94,8 @@ class BudgetCalculatorTest {
             transactions = transactions,
             periodicExpenses = periodics,
             categories = categories,
-            currency = usd
+            currency = usd,
+            recurringBillingMode = RecurringBillingMode.SPREAD_MONTHLY
         )
 
         assertEquals(BigDecimal("250.00"), summary.oneOffExpenses)
@@ -253,11 +256,91 @@ class BudgetCalculatorTest {
             transactions = emptyList(),
             periodicExpenses = periodics,
             categories = emptyList(),
-            currency = usd
+            currency = usd,
+            recurringBillingMode = RecurringBillingMode.SPREAD_MONTHLY
         )
 
         assertEquals(1, maySummary.activePeriodicCount)
         assertEquals(BigDecimal("25.00"), maySummary.amortizedExpenses)
         assertEquals(BigDecimal("25.00"), maySummary.projectedMonthEndSpend)
+    }
+
+    @Test
+    fun `BILLED_MONTHS_ONLY charges dated annual only in renewal month and auto-smooths undated non-monthly`() {
+        val categories = listOf(
+            Category(id = 1L, name = "Subscriptions", iconKey = "subscriptions", type = CategoryType.EXPENSE),
+            Category(id = 2L, name = "Health", iconKey = "favorite", type = CategoryType.EXPENSE)
+        )
+        val periodics = listOf(
+            PeriodicExpense(
+                id = 10L,
+                name = "Annual Suite",
+                totalCost = BigDecimal("120.00"),
+                intervalValue = BigDecimal("1"),
+                intervalUnit = RecurrenceUnit.YEARS,
+                categoryId = 1L,
+                startDate = LocalDate.of(2026, 6, 10),
+                isActive = true
+            ),
+            PeriodicExpense(
+                id = 11L,
+                name = "Supplements (Undated)",
+                totalCost = BigDecimal("50.00"),
+                intervalValue = BigDecimal("3.5"),
+                intervalUnit = RecurrenceUnit.MONTHS,
+                categoryId = 2L,
+                startDate = null,
+                isActive = true
+            ),
+            PeriodicExpense(
+                id = 12L,
+                name = "Music Monthly",
+                totalCost = BigDecimal("12.00"),
+                intervalValue = BigDecimal("1"),
+                intervalUnit = RecurrenceUnit.MONTHS,
+                categoryId = 1L,
+                startDate = null,
+                isActive = true
+            )
+        )
+
+        // June 2026: Annual ($120) + Undated Supplements ($14.29) + Monthly Music ($12) = $146.29
+        val juneSummary = BudgetCalculator.calculateMonthlySummary(
+            month = YearMonth.of(2026, 6),
+            today = LocalDate.of(2026, 6, 15),
+            budgetCap = BigDecimal("1000.00"),
+            transactions = emptyList(),
+            periodicExpenses = periodics,
+            categories = categories,
+            currency = usd,
+            recurringBillingMode = RecurringBillingMode.BILLED_MONTHS_ONLY
+        )
+        assertEquals(3, juneSummary.activePeriodicCount)
+        assertEquals(BigDecimal("146.29"), juneSummary.amortizedExpenses)
+        val juneSubs = juneSummary.categoryBreakdowns.first { it.categoryId == 1L }
+        assertEquals(BigDecimal("132.00"), juneSubs.amortizedAmount)
+
+        // July 2026: Annual ($0!) + Undated Supplements ($14.29) + Monthly Music ($12) = $26.29
+        val julySummary = BudgetCalculator.calculateMonthlySummary(
+            month = YearMonth.of(2026, 7),
+            today = LocalDate.of(2026, 7, 15),
+            budgetCap = BigDecimal("1000.00"),
+            transactions = emptyList(),
+            periodicExpenses = periodics,
+            categories = categories,
+            currency = usd,
+            recurringBillingMode = RecurringBillingMode.BILLED_MONTHS_ONLY
+        )
+        assertEquals(2, julySummary.activePeriodicCount)
+        assertEquals(BigDecimal("26.29"), julySummary.amortizedExpenses)
+        assertEquals(BigDecimal("973.71"), julySummary.remainingBudget)
+
+        val julyHealth = julySummary.categoryBreakdowns.first { it.categoryId == 2L }
+        assertEquals(1, julyHealth.periodicImpacts.size)
+        assertTrue(julyHealth.periodicImpacts[0].isUndatedFallback)
+
+        val julySubs = julySummary.categoryBreakdowns.first { it.categoryId == 1L }
+        assertEquals(BigDecimal("12.00"), julySubs.amortizedAmount)
+        assertFalse(julySubs.periodicImpacts[0].isUndatedFallback)
     }
 }

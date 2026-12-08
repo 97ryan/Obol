@@ -177,4 +177,45 @@ class DataPortabilityCodecTest {
         assertEquals(1, decodedCsv.periodicExpenses.size)
         assertEquals("Music", decodedCsv.periodicExpenses[0].name)
     }
+
+    @Test
+    fun `JSON and CSV preserve undated periodic expenses and recurringBillingMode preference`() {
+        val undated = PeriodicExpense(
+            id = 30L,
+            name = "Filter Pack",
+            totalCost = BigDecimal("36.00"),
+            intervalValue = BigDecimal("4"),
+            intervalUnit = RecurrenceUnit.MONTHS,
+            categoryId = 2L,
+            startDate = null,
+            note = "No fixed renewal day"
+        )
+        val prefs = samplePrefs.copy(
+            recurringBillingMode = app.obol.domain.model.RecurringBillingMode.BILLED_MONTHS_ONLY
+        )
+
+        val json = DataPortabilityCodec.encodeJson(
+            preferences = prefs,
+            categories = sampleCategories,
+            transactions = emptyList(),
+            periodicExpenses = listOf(undated),
+            exportedAt = Instant.parse("2026-12-08T00:00:00Z")
+        )
+        val decodedJson = DataPortabilityCodec.decodeJson(json)
+        assertEquals(0, decodedJson.skippedRows)
+        assertEquals("BILLED_MONTHS_ONLY", decodedJson.preferences?.recurringBillingMode)
+        assertEquals(1, decodedJson.periodicExpenses.size)
+        assertNull(decodedJson.periodicExpenses[0].startDate)
+
+        val csv = DataPortabilityCodec.encodeCsv(
+            categories = sampleCategories,
+            transactions = emptyList(),
+            periodicExpenses = listOf(undated)
+        )
+        val decodedCsv = DataPortabilityCodec.decodeCsv(csv)
+        assertEquals(0, decodedCsv.skippedRows)
+        assertEquals(1, decodedCsv.periodicExpenses.size)
+        assertEquals("Filter Pack", decodedCsv.periodicExpenses[0].name)
+        assertNull(decodedCsv.periodicExpenses[0].startDate)
+    }
 }
